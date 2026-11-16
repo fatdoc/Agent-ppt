@@ -255,31 +255,6 @@ class FileService:
         # Return relative path
         return filepath.relative_to(self.upload_folder).as_posix()
     
-    def delete_page_image_version(self, image_path: str) -> bool:
-        """
-        Delete a specific image version file and its cache
-
-        Args:
-            image_path: Relative path to the image file
-
-        Returns:
-            True if deleted successfully
-        """
-        filepath = self.upload_folder / image_path.replace('\\', '/')
-        deleted = False
-
-        if filepath.exists() and filepath.is_file():
-            filepath.unlink()
-            deleted = True
-
-        # Also delete corresponding cache file (_thumb.jpg)
-        # e.g., xxx_v1.png -> xxx_v1_thumb.jpg
-        cache_filepath = filepath.parent / f"{filepath.stem}_thumb.jpg"
-        if cache_filepath.exists() and cache_filepath.is_file():
-            cache_filepath.unlink()
-
-        return deleted
-    
     def get_file_url(self, project_id: Optional[str], file_type: str, filename: str) -> str:
         """
         Generate file URL for frontend access

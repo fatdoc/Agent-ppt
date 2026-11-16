@@ -29,49 +29,6 @@ class ExtractorFactory:
     """元素提取器工厂"""
     
     @staticmethod
-    def create_default_extractors(
-        parser_service: Any,
-        upload_folder: Path,
-        baidu_table_ocr_provider: Optional[Any] = None
-    ) -> List[ElementExtractor]:
-        """
-        创建默认的元素提取器列表
-        
-        Args:
-            parser_service: MinerU解析服务实例
-            upload_folder: 上传文件夹路径
-            baidu_table_ocr_provider: 百度表格OCR Provider实例（可选）
-        
-        Returns:
-            提取器列表（按优先级排序）
-        
-        Note:
-            推荐使用 create_extractor_registry() 方法，它提供更清晰的类型到提取器映射
-        """
-        extractors: List[ElementExtractor] = []
-        
-        # 1. 百度OCR提取器（用于表格）
-        if baidu_table_ocr_provider is None:
-            try:
-                from services.ai_providers.ocr import create_baidu_table_ocr_provider
-                baidu_provider = create_baidu_table_ocr_provider()
-                if baidu_provider:
-                    extractors.append(BaiduOCRElementExtractor(baidu_provider))
-                    logger.info("✅ 百度表格OCR提取器已启用")
-            except Exception as e:
-                logger.warning(f"无法初始化百度表格OCR: {e}")
-        else:
-            extractors.append(BaiduOCRElementExtractor(baidu_table_ocr_provider))
-            logger.info("✅ 百度表格OCR提取器已启用")
-        
-        # 2. MinerU提取器（默认通用提取器）
-        mineru_extractor = MinerUElementExtractor(parser_service, upload_folder)
-        extractors.append(mineru_extractor)
-        logger.info("✅ MinerU提取器已启用")
-        
-        return extractors
-    
-    @staticmethod
     def create_extractor_registry(
         parser_service: Any,
         upload_folder: Path,
@@ -207,80 +164,6 @@ class ExtractorFactory:
             contain_threshold=contain_threshold,
             intersection_threshold=intersection_threshold
         )
-    
-    @staticmethod
-    def create_hybrid_extractor_registry(
-        parser_service: Any,
-        upload_folder: Path,
-        baidu_table_ocr_provider: Optional[Any] = None,
-        baidu_accurate_ocr_provider: Optional[Any] = None,
-        contain_threshold: float = 0.8,
-        intersection_threshold: float = 0.3
-    ) -> ExtractorRegistry:
-        """
-        创建使用混合提取器的注册表
-        
-        默认配置：
-        - 所有类型 → 混合提取器（如果可用）
-        - 回退到MinerU（如果混合提取器不可用）
-        
-        Args:
-            parser_service: MinerU解析服务实例
-            upload_folder: 上传文件夹路径
-            baidu_table_ocr_provider: 百度表格OCR Provider实例（可选）
-            baidu_accurate_ocr_provider: 百度高精度OCR Provider实例（可选）
-            contain_threshold: 包含判断阈值
-            intersection_threshold: 交集判断阈值
-        
-        Returns:
-            配置好的ExtractorRegistry实例
-        """
-        # 创建MinerU提取器作为回退
-        mineru_extractor = MinerUElementExtractor(parser_service, upload_folder)
-        logger.info("✅ MinerU提取器已创建")
-        
-        # 尝试创建混合提取器
-        hybrid_extractor = ExtractorFactory.create_hybrid_extractor(
-            parser_service=parser_service,
-            upload_folder=upload_folder,
-            baidu_accurate_ocr_provider=baidu_accurate_ocr_provider,
-            contain_threshold=contain_threshold,
-            intersection_threshold=intersection_threshold
-        )
-        
-        # 尝试创建百度表格OCR提取器
-        baidu_table_ocr_extractor = None
-        if baidu_table_ocr_provider is None:
-            try:
-                from services.ai_providers.ocr import create_baidu_table_ocr_provider
-                baidu_provider = create_baidu_table_ocr_provider()
-                if baidu_provider:
-                    from .extractors import BaiduOCRElementExtractor
-                    baidu_table_ocr_extractor = BaiduOCRElementExtractor(baidu_provider)
-                    logger.info("✅ 百度表格OCR提取器已创建")
-            except Exception as e:
-                logger.warning(f"无法初始化百度表格OCR: {e}")
-        else:
-            from .extractors import BaiduOCRElementExtractor
-            baidu_table_ocr_extractor = BaiduOCRElementExtractor(baidu_table_ocr_provider)
-            logger.info("✅ 百度表格OCR提取器已创建")
-        
-        # 创建注册表
-        registry = ExtractorRegistry()
-        
-        # 设置默认提取器
-        if hybrid_extractor:
-            registry.register_default(hybrid_extractor)
-            logger.info("✅ 使用混合提取器作为默认提取器")
-        else:
-            registry.register_default(mineru_extractor)
-            logger.info("⚠️ 混合提取器不可用，回退到MinerU提取器")
-        
-        # 表格类型使用百度表格OCR（如果可用）
-        if baidu_table_ocr_extractor:
-            registry.register_types(list(ExtractorRegistry.TABLE_TYPES), baidu_table_ocr_extractor)
-        
-        return registry
 
 
 class InpaintProviderFactory:
@@ -333,58 +216,6 @@ class InpaintProviderFactory:
         
         logger.info("创建GenerativeEditInpaintProvider")
         return GenerativeEditInpaintProvider(ai_service, aspect_ratio, resolution)
-    
-    @staticmethod
-    def create_inpaint_registry(
-        mask_provider: Optional[InpaintProvider] = None,
-        generative_provider: Optional[InpaintProvider] = None,
-        default_provider_type: str = "generative"
-    ) -> InpaintProviderRegistry:
-        """
-        创建重绘方法注册表
-        
-        支持动态注册新元素类型，不限于预定义类型。
-        
-        Args:
-            mask_provider: 基于mask的重绘提供者（可选，自动创建）
-            generative_provider: 生成式重绘提供者（可选，自动创建）
-            default_provider_type: 默认使用的提供者类型 ("mask" 或 "generative")
-        
-        Returns:
-            配置好的InpaintProviderRegistry实例
-        """
-        # 自动创建提供者
-        if mask_provider is None:
-            mask_provider = InpaintProviderFactory.create_default_provider()
-        
-        if generative_provider is None:
-            generative_provider = InpaintProviderFactory.create_generative_edit_provider()
-        
-        # 创建注册表
-        registry = InpaintProviderRegistry()
-        
-        # 设置默认提供者
-        if default_provider_type == "generative" and generative_provider:
-            registry.register_default(generative_provider)
-        elif mask_provider:
-            registry.register_default(mask_provider)
-        elif generative_provider:
-            registry.register_default(generative_provider)
-        
-        # 注册类型映射（可通过registry.register()动态扩展）
-        if mask_provider:
-            # 文本和表格使用mask-based精确移除
-            registry.register_types(['text', 'title', 'paragraph'], mask_provider)
-            registry.register_types(['table', 'table_cell'], mask_provider)
-        
-        if generative_provider:
-            # 图片和图表使用生成式重绘
-            registry.register_types(['image', 'figure', 'chart', 'diagram'], generative_provider)
-        
-        logger.info(f"创建InpaintProviderRegistry: 默认={default_provider_type}, "
-                   f"mask={mask_provider is not None}, generative={generative_provider is not None}")
-        
-        return registry
     
     @staticmethod
     def create_baidu_inpaint_provider() -> Optional[BaiduInpaintProvider]:
@@ -730,45 +561,3 @@ class TextAttributeExtractorFactory:
         
         logger.info("创建CaptionModelTextAttributeExtractor")
         return CaptionModelTextAttributeExtractor(ai_service, prompt_template)
-    
-    @staticmethod
-    def create_text_attribute_registry(
-        caption_extractor: Optional[TextAttributeExtractor] = None,
-        ai_service: Optional[Any] = None
-    ) -> TextAttributeExtractorRegistry:
-        """
-        创建文字属性提取器注册表
-        
-        支持动态注册新元素类型，不限于预定义类型。
-        
-        Args:
-            caption_extractor: Caption Model提取器（可选，自动创建）
-            ai_service: AIService实例（可选，用于自动创建提取器）
-        
-        Returns:
-            配置好的TextAttributeExtractorRegistry实例
-        
-        Raises:
-            如果提取器创建失败，会抛出异常
-        """
-        # 自动创建提取器
-        if caption_extractor is None:
-            caption_extractor = TextAttributeExtractorFactory.create_caption_model_extractor(
-                ai_service=ai_service
-            )
-        
-        # 创建注册表
-        registry = TextAttributeExtractorRegistry()
-        
-        # 设置默认提取器
-        registry.register_default(caption_extractor)
-        
-        # 注册文本类型
-        registry.register_types(
-            ['text', 'title', 'paragraph', 'heading', 'table_cell'],
-            caption_extractor
-        )
-        
-        logger.info("创建TextAttributeExtractorRegistry")
-        
-        return registry

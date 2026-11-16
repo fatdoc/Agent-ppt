@@ -208,14 +208,6 @@ def estimate_page_count_from_text(text: str | None, default: int | None = None) 
     return default
 
 
-def estimate_selected_pages(project_id: str, page_ids: list[str] | None = None, default: int = 1) -> int:
-    query = Page.query.filter_by(project_id=project_id)
-    if page_ids:
-        query = query.filter(Page.id.in_(page_ids))
-    count = query.count()
-    return count or default
-
-
 def reserve_credits(
     *,
     user_id: str | None,

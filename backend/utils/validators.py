@@ -97,16 +97,6 @@ def validate_page_status(status: str) -> bool:
     return status in PAGE_STATUSES
 
 
-def validate_task_status(status: str) -> bool:
-    """Validate task status"""
-    return status in TASK_STATUSES
-
-
-def validate_task_type(task_type: str) -> bool:
-    """Validate task type"""
-    return task_type in TASK_TYPES
-
-
 def allowed_file(filename: str, allowed_extensions: Set[str]) -> bool:
     """Check if file extension is allowed"""
     return '.' in filename and \

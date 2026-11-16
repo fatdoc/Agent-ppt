@@ -248,13 +248,6 @@ def owned_page_or_404(project_id: str, page_id: str) -> Optional[Page]:
     )
 
 
-def require_owned_project(project_id: str):
-    project = owned_project_or_404(project_id)
-    if not project:
-        return None, not_found('Project')
-    return project, None
-
-
 def require_auth(fn):
     @wraps(fn)
     def wrapper(*args, **kwargs):

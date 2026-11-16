@@ -136,7 +136,6 @@ frontend/
   src/api/endpoints.ts           前端 API 封装
   src/store/                     项目状态管理
 
-login/                           独立登录页原型/设计稿工程
 uploads/                         本地上传和生成文件目录，默认不提交
 ```
 

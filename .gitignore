@@ -41,6 +41,7 @@
 !docs/superpowers/specs/*.md
 !docs/superpowers/plans/*.md
 !docs/superpowers/progress/*.md
+!docs/archive/*.md
 !.github/**/*.md
 *.pyc
 .env
@@ -85,5 +86,8 @@ frontend/public/editor-fixture/
 .playwright-cli/
 !PPTIST_MVP_STATUS.md
 !PPTIST_INTEGRATION_CONTRACT.md
-outputs/pptist-qa/
 !PPTIST_DEPENDENCY_AUDIT.md
+
+# 本地运行与验收产物
+output/
+outputs/

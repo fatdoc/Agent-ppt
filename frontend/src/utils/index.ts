@@ -74,23 +74,6 @@ export function debounce<T extends (...args: any[]) => any>(
 }
 
 /**
- * 节流函数
- */
-export function throttle<T extends (...args: any[]) => any>(
-  func: T,
-  limit: number
-): (...args: Parameters<T>) => void {
-  let inThrottle: boolean;
-  return (...args: Parameters<T>) => {
-    if (!inThrottle) {
-      func(...args);
-      inThrottle = true;
-      setTimeout(() => (inThrottle = false), limit);
-    }
-  };
-}
-
-/**
  * 下载文件
  */
 export function downloadFile(blob: Blob, filename: string) {
@@ -102,29 +85,6 @@ export function downloadFile(blob: Blob, filename: string) {
   link.click();
   document.body.removeChild(link);
   window.URL.revokeObjectURL(url);
-}
-
-/**
- * 格式化日期
- */
-export function formatDate(dateString: string): string {
-  const date = new Date(dateString);
-  const lang = localStorage.getItem('i18nextLng') || navigator.language || 'zh-CN';
-  const locale = lang.startsWith('zh') ? 'zh-CN' : 'en-US';
-  return date.toLocaleString(locale, {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-/**
- * 生成唯一ID
- */
-export function generateId(): string {
-  return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 }
 
 /**

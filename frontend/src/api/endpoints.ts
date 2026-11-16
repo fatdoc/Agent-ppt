@@ -1,5 +1,5 @@
 import { apiClient, getAuthHeaders } from './client';
-import type { Project, Task, ApiResponse, CreateProjectRequest, Page, CreditAccount, CreditEstimate, CreditLedgerEntry, GenerationMode, HarnessTemplate, Material } from '@/types';
+import type { Project, Task, ApiResponse, CreateProjectRequest, Page, CreditEstimate, GenerationMode, HarnessTemplate, Material } from '@/types';
 import type { Settings } from '../types/index';
 
 export type { Material } from '@/types';
@@ -25,11 +25,6 @@ export interface AgentModeDeckVersion {
 
 export const createAgentModePlan = async (data: AgentModeCreatePlanRequest): Promise<ApiResponse<AgentModeDeckVersion>> => {
   const response = await apiClient.post<ApiResponse<AgentModeDeckVersion>>('/api/agent-mode/plans', data);
-  return response.data;
-};
-
-export const getAgentModePlan = async (projectId: string, deckVersionId: string): Promise<ApiResponse<AgentModeDeckVersion>> => {
-  const response = await apiClient.get<ApiResponse<AgentModeDeckVersion>>(`/api/agent-mode/projects/${projectId}/deck-versions/${deckVersionId}`);
   return response.data;
 };
 
@@ -146,19 +141,6 @@ export const listApiKeys = async (): Promise<ApiResponse<{ api_keys: ApiKeyRecor
 
 export const revokeApiKey = async (apiKeyId: string): Promise<ApiResponse<{ api_key: ApiKeyRecord }>> => {
   const response = await apiClient.delete<ApiResponse<{ api_key: ApiKeyRecord }>>(`/api/api-keys/${apiKeyId}`);
-  return response.data;
-};
-
-export const getMyCredits = async (): Promise<ApiResponse<{
-  account: CreditAccount;
-  recent_entries: CreditLedgerEntry[];
-  pricing: Record<string, any>;
-}>> => {
-  const response = await apiClient.get<ApiResponse<{
-    account: CreditAccount;
-    recent_entries: CreditLedgerEntry[];
-    pricing: Record<string, any>;
-  }>>('/api/credits/me');
   return response.data;
 };
 
@@ -615,23 +597,6 @@ export const generateImages = async (projectId: string, language?: OutputLanguag
 };
 
 /**
- * 生成单页图片
- */
-export const generatePageImage = async (
-  projectId: string,
-  pageId: string,
-  forceRegenerate: boolean = false,
-  language?: OutputLanguage
-): Promise<ApiResponse> => {
-  const lang = language || await getStoredOutputLanguage();
-  const response = await apiClient.post<ApiResponse>(
-    `/api/projects/${projectId}/pages/${pageId}/generate/image`,
-    { force_regenerate: forceRegenerate, language: lang }
-  );
-  return response.data;
-};
-
-/**
  * 编辑图片（自然语言修改）
  */
 export const editPageImage = async (
@@ -977,39 +942,6 @@ export const exportVideo = async (
 };
 
 // ===== 素材生成 =====
-
-/**
- * 生成单张素材图片（不绑定具体页面）
- * 现在返回异步任务ID，需要通过getTaskStatus轮询获取结果
- */
-export const generateMaterialImage = async (
-  projectId: string,
-  prompt: string,
-  refImage?: File | null,
-  extraImages?: File[],
-  aspectRatio?: string
-): Promise<ApiResponse<{ task_id: string; status: string }>> => {
-  const formData = new FormData();
-  formData.append('prompt', prompt);
-  if (aspectRatio) {
-    formData.append('aspect_ratio', aspectRatio);
-  }
-  if (refImage) {
-    formData.append('ref_image', refImage);
-  }
-
-  if (extraImages && extraImages.length > 0) {
-    extraImages.forEach((file) => {
-      formData.append('extra_images', file);
-    });
-  }
-
-  const response = await apiClient.post<ApiResponse<{ task_id: string; status: string }>>(
-    `/api/projects/${projectId}/materials/generate`,
-    formData
-  );
-  return response.data;
-};
 
 export type MaterialProcessOperation =
   | 'generate'
@@ -1410,20 +1342,6 @@ export const OUTPUT_LANGUAGE_OPTIONS: OutputLanguageOption[] = [
 ];
 
 /**
- * 获取默认输出语言设置（从服务器环境变量读取）
- *
- * 注意：这只返回服务器配置的默认语言。
- * 实际的语言选择应由前端在 sessionStorage 中管理，
- * 并在每次生成请求时通过 language 参数传递。
- */
-export const getDefaultOutputLanguage = async (): Promise<ApiResponse<{ language: OutputLanguage }>> => {
-  const response = await apiClient.get<ApiResponse<{ language: OutputLanguage }>>(
-    '/api/output-language'
-  );
-  return response.data;
-};
-
-/**
  * 从后端 Settings 获取用户的输出语言偏好
  * 如果获取失败，返回默认值 'zh'
  */
@@ -1554,26 +1472,10 @@ export const getOpenAIOAuthStatus = async (): Promise<ApiResponse<{ connected: b
 };
 
 /**
- * OpenAI OAuth: list available models
- */
-export const getOpenAIOAuthModels = async (): Promise<ApiResponse<{ models: string[] }>> => {
-  const response = await apiClient.get<ApiResponse<{ models: string[] }>>('/api/settings/openai-oauth/models');
-  return response.data;
-};
-
-/**
  * 手动提交 OAuth 回调 URL（端口 1455 不可用时的兜底）
  */
 export const submitOAuthManualCallback = async (callbackUrl: string): Promise<ApiResponse<{ message: string; account_id: string | null }>> => {
   const response = await apiClient.post<ApiResponse<{ message: string; account_id: string | null }>>('/api/settings/openai-oauth/manual-callback', { callback_url: callbackUrl });
-  return response.data;
-};
-
-/**
- * 验证 API key 是否可用
- */
-export const verifyApiKey = async (): Promise<ApiResponse<{ available: boolean; message: string }>> => {
-  const response = await apiClient.post<ApiResponse<{ available: boolean; message: string }>>('/api/settings/verify');
   return response.data;
 };
 

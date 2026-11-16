@@ -217,32 +217,3 @@ def mathml_to_omml(mathml: str) -> Optional[str]:
         logger.warning(f"MathML to OMML conversion failed: {e}")
         return None
 
-
-def convert_latex_for_pptx(latex: str) -> Tuple[str, Optional[str]]:
-    """
-    为 PPTX 转换 LaTeX 公式
-    
-    Args:
-        latex: LaTeX 字符串
-    
-    Returns:
-        (text_fallback, omml) 元组
-        - text_fallback: 文本回退方案（总是有值）
-        - omml: OMML 字符串（如果转换成功）
-    """
-    # 总是生成文本回退
-    text_fallback = latex_to_text(latex)
-    
-    # 对于简单 LaTeX，不需要 OMML
-    if is_simple_latex(latex):
-        return text_fallback, None
-    
-    # 尝试生成 OMML
-    mathml = latex_to_mathml(latex)
-    if mathml:
-        omml = mathml_to_omml(mathml)
-        if omml:
-            return text_fallback, omml
-    
-    return text_fallback, None
-
