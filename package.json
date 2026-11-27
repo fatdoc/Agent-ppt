@@ -4,28 +4,21 @@
   "description": "AI-powered PPT generation application",
   "private": true,
   "scripts": {
-    "setup:test": "uv sync --extra test && cd frontend && npm install",
-    "setup:hooks": "chmod +x scripts/setup_git_hooks.sh && ./scripts/setup_git_hooks.sh",
-    "test": "npm run test:backend && npm run test:frontend",
-    "test:backend": "uv run pytest backend/tests/ -v",
-    "test:frontend": "cd frontend && npm test -- --run",
-    "test:e2e": "cd frontend && npm run test:e2e",
-    "test:e2e:ui": "cd frontend && npm run test:e2e:ui",
-    "test:docker": "chmod +x scripts/test_docker_environment.sh && ./scripts/test_docker_environment.sh",
-    "test:all": "npm run test && npm run test:docker && npm run test:e2e",
-    "lint": "npm run lint:backend && npm run lint:frontend",
-    "lint:backend": "uv run flake8 backend/ --count --select=E9,F63,F7,F82 --show-source --statistics",
-    "lint:frontend": "cd frontend && npm run lint",
-    "dev": "docker compose up",
+    "setup": "uv sync --extra test && npm --prefix frontend ci && npm --prefix editor-pptist ci --ignore-scripts",
     "dev:backend": "cd backend && uv run python app.py",
-    "dev:frontend": "cd frontend && npm run dev",
-    "build": "docker compose build",
-    "start": "docker compose up -d",
-    "stop": "docker compose down",
-    "quick-check": "npm run lint && npm run test:frontend && npm run test:backend"
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build:editor": "node scripts/build_pptist_editor.mjs",
+    "build": "npm run build:editor && npm --prefix frontend run build:check",
+    "test": "npm run test:backend && npm run test:frontend",
+    "test:backend": "uv run --extra test pytest backend/tests",
+    "test:frontend": "npm --prefix frontend run test:run",
+    "test:e2e": "npm --prefix frontend run test:e2e",
+    "lint": "npm run lint:backend && npm run lint:frontend",
+    "lint:backend": "uv run --extra test flake8 backend/ --count --select=E9,F63,F7,F82 --show-source --statistics",
+    "lint:frontend": "npm --prefix frontend run lint",
+    "check": "npm run lint && npm run test"
   },
   "engines": {
     "node": ">=18.0.0"
   }
 }
-

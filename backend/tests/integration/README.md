@@ -27,15 +27,15 @@ uv run pytest tests/integration/test_full_workflow.py -v
 **特点**：
 - ⏱️ 较慢（需要真实 HTTP 请求）
 - 🔧 需要服务运行在 `http://localhost:5000`
-- 🏗️ 在 CI 的 `docker-test` 阶段运行（服务已启动）
+- 🏗️ 需要后端已启动；当前 CI 不运行这类测试
 - 🔑 完整流程测试需要真实 AI API key
 
 **标记**: `@pytest.mark.requires_service`
 
 **运行方式**：
 ```bash
-# 1. 启动服务
-docker compose up -d
+# 1. 在项目根目录另开终端启动后端
+npm run dev:backend
 
 # 2. 运行测试
 cd backend
@@ -104,8 +104,8 @@ SKIP_SERVICE_TESTS=true uv run pytest tests/integration/ -v -m "not requires_ser
 
 ### 只运行需要服务的测试
 ```bash
-# 确保服务已启动
-docker compose up -d
+# 确保后端已启动（项目根目录另开终端）
+npm run dev:backend
 
 # 运行测试
 cd backend
@@ -114,8 +114,8 @@ SKIP_SERVICE_TESTS=false uv run pytest tests/integration/ -v -m "requires_servic
 
 ### 运行所有集成测试（需要服务）
 ```bash
-# 确保服务已启动
-docker compose up -d
+# 确保后端已启动（项目根目录另开终端）
+npm run dev:backend
 
 # 运行所有测试
 cd backend
@@ -140,7 +140,7 @@ uv run pytest tests/integration/test_api_full_flow.py::TestAPIFullFlow::test_api
 **原因**: 测试尝试连接 `localhost:5000`，但服务未运行。
 
 **解决方案**:
-1. 启动服务：`docker compose up -d`
+1. 启动后端：在项目根目录执行 `npm run dev:backend`
 2. 或者跳过这些测试：`pytest -m "not requires_service"`
 
 ### 问题：测试在 CI 的 backend-integration-test 阶段失败

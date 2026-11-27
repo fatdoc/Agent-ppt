@@ -66,6 +66,15 @@ testpaths = ["backend/tests"]
 python_files = ["test_*.py"]
 python_functions = ["test_*"]
 addopts = "-v --tb=short"
+markers = [
+    "unit: 单元测试",
+    "integration: 集成测试",
+    "e2e: 端到端测试",
+    "slow: 慢速测试（需要API调用）",
+    "mock: 使用mock的测试",
+    "docker: Docker环境测试",
+    "requires_service: 需要真实运行的后端服务",
+]
 
 [dependency-groups]
 dev = [

@@ -58,19 +58,17 @@
 **本地运行**：
 ```bash
 # 1. 确保 .env 中配置了真实的 GOOGLE_API_KEY
-# 2. 启动服务
-docker compose up -d
+# 2. 在项目根目录另开终端启动后端（.env 中设置 BACKEND_PORT=5000、FRONTEND_PORT=3000）
+npm run dev:backend
 
-# 3. 等待服务就绪（使用智能等待脚本）
-./scripts/wait-for-health.sh http://localhost:5000/health 60 2
-./scripts/wait-for-health.sh http://localhost:3000 60 2
+# 3. 前端开发服务器由 Playwright 自动启动（已在运行则复用）
 
 # 4. 运行测试
 npx playwright test api-full-flow.spec.ts --workers=1
 ```
 
 **CI 运行**：
-- 自动运行：在 `docker-test` job 中
+- 当前不在 CI 中运行，需本地手动执行
 - 条件：`GOOGLE_API_KEY` 已在 GitHub Secrets 中配置
 - 跳过：如果没有配置 API key，会跳过并显示说明
 
@@ -93,19 +91,17 @@ npx playwright test api-full-flow.spec.ts --workers=1
 **本地运行**：
 ```bash
 # 1. 确保 .env 中配置了真实的 GOOGLE_API_KEY
-# 2. 启动服务
-docker compose up -d
+# 2. 在项目根目录另开终端启动后端（.env 中设置 BACKEND_PORT=5000、FRONTEND_PORT=3000）
+npm run dev:backend
 
-# 3. 等待服务就绪
-./scripts/wait-for-health.sh http://localhost:5000/health 60 2
-./scripts/wait-for-health.sh http://localhost:3000 60 2
+# 3. 前端开发服务器由 Playwright 自动启动（已在运行则复用）
 
 # 4. 运行测试
 npx playwright test ui-full-flow.spec.ts --workers=1
 ```
 
 **CI 运行**：
-- 自动运行：在 `docker-test` job 中
+- 当前不在 CI 中运行，需本地手动执行
 - 条件：`GOOGLE_API_KEY` 已在 GitHub Secrets 中配置
 - 跳过：如果没有配置 API key 或是 Fork PR，会跳过并显示说明
 
@@ -129,52 +125,7 @@ npx playwright test ui-full-flow.spec.ts --workers=1
 
 ## 🔧 CI 配置
 
-### 在 GitHub Actions 中的运行逻辑
-
-```yaml
-# .github/workflows/ci-test.yml
-
-docker-test job:
-  ├─ 构建 Docker 镜像
-  ├─ 启动服务
-  ├─ 健康检查
-  ├─ Docker 环境测试
-  └─ E2E 测试 (api-full-flow.spec.ts)
-      ├─ 如果有 GOOGLE_API_KEY → 运行完整 E2E
-      └─ 如果没有 API key → 跳过，显示说明
-```
-
-### 配置 GitHub Secrets
-
-要在 CI 中运行 E2E 测试，需要配置：
-
-1. 进入仓库 → **Settings** → **Secrets and variables** → **Actions**
-2. 添加 Secret：
-   - Name: `GOOGLE_API_KEY`
-   - Value: 你的 Google Gemini API 密钥
-   - 获取地址：https://aistudio.google.com/app/apikey
-
-### 如果没有配置 API key
-
-CI 会跳过 E2E 测试，并显示：
-
-```
-⚠️  Skipping E2E tests
-
-Reason: GOOGLE_API_KEY not configured or using mock key
-
-Note: Other tests already passed:
-  ✅ Backend unit tests
-  ✅ Backend integration tests (with mock AI)
-  ✅ Frontend unit tests
-  ✅ Docker environment tests
-
-E2E tests require a real Google API key to test the complete AI generation workflow.
-```
-
-**这是正常的！** 其他测试已经覆盖了大部分功能。
-
----
+当前没有任何 GitHub Actions 工作流运行 E2E 用例，全部需要本地手动执行。CI 的实际内容见仓库根目录的 `.github/CI_SETUP.md`。
 
 ## 📊 测试覆盖范围
 
