@@ -23,14 +23,13 @@ import { ASPECT_RATIO_OPTIONS } from '@/config/aspectRatio';
 import { useProjectStore } from '@/store/useProjectStore';
 import { Skeleton } from './Loading';
 import {
-  getTaskStatus,
   processMaterialImage,
   type Material,
   type MaterialProcessOperation,
   type MaterialSelectionRect,
 } from '@/api/endpoints';
 import { getImageUrl } from '@/api/client';
-import type { Task } from '@/types';
+import { pollTaskStatus, type PollTaskHandle } from '@/utils/pollTask';
 
 const materialGeneratorI18n = {
   zh: {
@@ -235,7 +234,7 @@ export const MaterialGeneratorModal: React.FC<MaterialGeneratorModalProps> = ({
   const sourceInputRef = useRef<HTMLInputElement | null>(null);
   const refInputRef = useRef<HTMLInputElement | null>(null);
   const extraInputRef = useRef<HTMLInputElement | null>(null);
-  const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const pollHandleRef = useRef<PollTaskHandle | null>(null);
   const isSelectingRegionRef = useRef(false);
 
   const persistRunState = (next: Partial<PersistedMaterialRun>) => {
@@ -272,9 +271,9 @@ export const MaterialGeneratorModal: React.FC<MaterialGeneratorModalProps> = ({
   };
 
   const stopPolling = () => {
-    if (pollingIntervalRef.current) {
-      clearTimeout(pollingIntervalRef.current);
-      pollingIntervalRef.current = null;
+    if (pollHandleRef.current) {
+      pollHandleRef.current.cancel();
+      pollHandleRef.current = null;
     }
   };
 
@@ -313,7 +312,7 @@ export const MaterialGeneratorModal: React.FC<MaterialGeneratorModalProps> = ({
 
   useEffect(() => {
     return () => {
-      if (pollingIntervalRef.current) clearInterval(pollingIntervalRef.current);
+      pollHandleRef.current?.cancel();
     };
   }, []);
 
@@ -419,18 +418,13 @@ export const MaterialGeneratorModal: React.FC<MaterialGeneratorModalProps> = ({
 
   const pollMaterialTask = async (taskId: string) => {
     const targetProjectId = projectId || 'global';
-    let attempts = 0;
     stopPolling();
 
-    const poll = async () => {
-      try {
-        attempts += 1;
-        const response = await getTaskStatus(targetProjectId, taskId);
-        const task: Task | undefined = response.data;
-        if (!task) {
-          throw new Error(t('material.messages.generateFailed'));
-        }
-
+    const handle = pollTaskStatus({
+      projectId: targetProjectId,
+      taskId,
+      intervalMs: MATERIAL_POLL_INTERVAL_MS,
+      onTask: async (task, attempts) => {
         if (task.status === 'COMPLETED') {
           const imageUrl = task.progress?.image_url as string | undefined;
           if (imageUrl) {
@@ -447,7 +441,7 @@ export const MaterialGeneratorModal: React.FC<MaterialGeneratorModalProps> = ({
             persistRunState({ taskId, status: 'failed' });
           }
           setIsGenerating(false);
-          return;
+          return false;
         } else if (task.status === 'FAILED') {
           show({
             message: task.error_message || t('material.messages.generateFailed'),
@@ -455,26 +449,32 @@ export const MaterialGeneratorModal: React.FC<MaterialGeneratorModalProps> = ({
           });
           setIsGenerating(false);
           persistRunState({ taskId, status: 'failed' });
-          return;
+          return false;
         } else if (attempts >= MATERIAL_MAX_POLL_ATTEMPTS) {
           show({ message: t('material.messages.generateTimeout'), type: 'warning' });
           setIsGenerating(false);
           persistRunState({ taskId, status: 'pending' });
-          return;
+          return false;
         }
-      } catch (error) {
+        return true;
+      },
+      onMissing: () => {
+        throw new Error(t('material.messages.generateFailed'));
+      },
+      onError: async (error, attempts) => {
         console.error('Failed to poll task status:', error);
         if (attempts >= MATERIAL_MAX_POLL_ATTEMPTS) {
           show({ message: t('material.messages.pollingFailed'), type: 'error' });
           setIsGenerating(false);
           persistRunState({ taskId, status: 'pending' });
-          return;
+          return false;
         }
-      }
-      pollingIntervalRef.current = setTimeout(poll, MATERIAL_POLL_INTERVAL_MS);
-    };
+        return true;
+      },
+    });
 
-    await poll();
+    pollHandleRef.current = handle;
+    await handle.firstTick;
   };
 
   const handleUseResultAsSource = async () => {

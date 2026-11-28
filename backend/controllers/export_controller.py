@@ -391,7 +391,8 @@ def export_video(project_id):
 
         # 提交后台任务
         from services.file_service import FileService
-        from services.task_manager import task_manager, export_video_task
+        from services.task_manager import task_manager
+        from services.tasks.video_export import export_video_task
 
         file_service = FileService(current_app.config['UPLOAD_FOLDER'])
         app = current_app._get_current_object()

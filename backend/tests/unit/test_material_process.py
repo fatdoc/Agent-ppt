@@ -5,7 +5,7 @@ import pytest
 from PIL import Image
 
 from conftest import assert_success_response
-from services.task_manager import _aspect_ratio_from_size, _blend_region_into_source
+from services.tasks.image_ops import _aspect_ratio_from_size, _blend_region_into_source
 
 
 def _make_image_bytes(color: str = 'red') -> io.BytesIO:

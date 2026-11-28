@@ -137,7 +137,8 @@ const detailI18n = {
 import { Button, Loading, useToast, useConfirm, AiRefineInput, FilePreviewModal, ReferenceFileList, MaterialSelector, ImportMarkdownModal, CreditEstimateBadge } from '@/components/shared';
 import { DescriptionCard } from '@/components/preview/DescriptionCard';
 import { useProjectStore } from '@/store/useProjectStore';
-import { refineDescriptions, getTaskStatus, addPage, updateProject, getSettings, updateSettings } from '@/api/endpoints';
+import { pollTaskStatus } from '@/utils/pollTask';
+import { refineDescriptions, addPage, updateProject, getSettings, updateSettings } from '@/api/endpoints';
 import { exportProjectToMarkdown, parseMarkdownPages } from '@/utils/projectUtils';
 
 // 详细程度图标 — 暂时屏蔽，效果不够理想
@@ -353,15 +354,13 @@ export const DetailEditor: React.FC = () => {
     if (!taskId) return;
 
     setIsRenovationProcessing(true);
-    let cancelled = false;
     let pollFailCount = 0;
 
-    const poll = async () => {
-      try {
-        const response = await getTaskStatus(projectId, taskId);
-        if (cancelled) return;
-        const task = response.data;
-        if (!task) return;
+    const handle = pollTaskStatus({
+      projectId,
+      taskId,
+      errorIntervalMs: 3000,
+      onTask: async (task) => {
         pollFailCount = 0; // reset on success
 
         if (task.progress) {
@@ -383,7 +382,7 @@ export const DetailEditor: React.FC = () => {
           setIsRenovationProcessing(false);
           setRenovationProgress(null);
           await syncProject(projectId);
-          return;
+          return false;
         }
 
         if (task.status === 'FAILED') {
@@ -391,13 +390,13 @@ export const DetailEditor: React.FC = () => {
           setIsRenovationProcessing(false);
           setRenovationProgress(null);
           show({ message: task.error_message || t('detail.renovationFailed'), type: 'error' });
-          return;
+          return false;
         }
 
         // Still processing — poll again
-        setTimeout(poll, 2000);
-      } catch (err) {
-        if (cancelled) return;
+        return true;
+      },
+      onError: async (err) => {
         pollFailCount++;
         console.error('Renovation task poll error:', err);
         if (pollFailCount >= 5) {
@@ -405,14 +404,13 @@ export const DetailEditor: React.FC = () => {
           setIsRenovationProcessing(false);
           setRenovationProgress(null);
           show({ message: t('detail.renovationPollFailed'), type: 'error' });
-          return;
+          return false;
         }
-        setTimeout(poll, 3000);
-      }
-    };
+        return true;
+      },
+    });
 
-    poll();
-    return () => { cancelled = true; };
+    return () => handle.cancel();
   }, [projectId]);
 
   // 加载项目数据

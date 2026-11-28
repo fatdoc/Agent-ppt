@@ -27,7 +27,7 @@ from services.harness_generation_service import (
     ensure_page_visual_plans,
 )
 from services.harness_skills import list_scenario_pack_ids, normalize_pack_id
-from services.task_manager import generate_images_task
+from services.tasks.generation import generate_images_task
 from utils.validators import normalize_aspect_ratio
 
 

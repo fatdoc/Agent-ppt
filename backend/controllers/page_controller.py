@@ -18,7 +18,8 @@ from services.credit_service import (
     estimate_operation,
     reserve_credits,
 )
-from services.task_manager import task_manager, generate_single_page_image_task, edit_page_image_task
+from services.task_manager import task_manager
+from services.tasks.generation import generate_single_page_image_task, edit_page_image_task
 from datetime import datetime
 from pathlib import Path
 from werkzeug.utils import secure_filename

@@ -64,11 +64,11 @@ def _seed_task(app, page_count):
 
 def test_workers_use_page_ids_instead_of_cross_thread_models(client, app, monkeypatch):
     from models import db, Page, Project, Task
-    from services.task_manager import process_ppt_renovation_task
+    from services.tasks.renovation import process_ppt_renovation_task
 
     project_id, task_id = _seed_task(app, page_count=6)
     split_paths = [f'/tmp/renovation-page-{index}.pdf' for index in range(6)]
-    monkeypatch.setattr('services.task_manager.split_pdf_to_pages', lambda *_args: split_paths)
+    monkeypatch.setattr('services.tasks.renovation.split_pdf_to_pages', lambda *_args: split_paths)
 
     process_ppt_renovation_task(
         task_id,
@@ -100,11 +100,11 @@ def test_workers_use_page_ids_instead_of_cross_thread_models(client, app, monkey
 
 def test_mineru_error_fails_task_instead_of_writing_blank_descriptions(client, app, monkeypatch):
     from models import db, Page, Project, Task
-    from services.task_manager import process_ppt_renovation_task
+    from services.tasks.renovation import process_ppt_renovation_task
 
     project_id, task_id = _seed_task(app, page_count=3)
     split_paths = [f'/tmp/mineru-unavailable-{index}.pdf' for index in range(3)]
-    monkeypatch.setattr('services.task_manager.split_pdf_to_pages', lambda *_args: split_paths)
+    monkeypatch.setattr('services.tasks.renovation.split_pdf_to_pages', lambda *_args: split_paths)
 
     process_ppt_renovation_task(
         task_id,

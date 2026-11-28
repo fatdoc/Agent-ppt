@@ -15,7 +15,8 @@ from services.credit_service import (
     reserve_credits,
 )
 from services.prompt_registry import prompt_registry
-from services.task_manager import task_manager, generate_material_image_task, process_material_image_task
+from services.task_manager import task_manager
+from services.tasks.materials import generate_material_image_task, process_material_image_task
 from pathlib import Path
 from werkzeug.utils import secure_filename
 from typing import Optional

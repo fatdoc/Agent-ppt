@@ -21,7 +21,8 @@ from services.ppt_to_ppt import (
     PptToPptOptions,
     ReferenceRenderer,
 )
-from services.task_manager import process_ppt_to_ppt_task, task_manager
+from services.task_manager import task_manager
+from services.tasks.renovation import process_ppt_to_ppt_task
 from utils import bad_request, error_response, success_response
 
 logger = logging.getLogger(__name__)

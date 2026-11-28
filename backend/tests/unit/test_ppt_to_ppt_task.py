@@ -8,10 +8,8 @@ from services.ppt_to_ppt.data_models import (
     PptToPptBlueprint,
 )
 from services.ppt_to_ppt.generation_service import PptToPptGenerationResult
-from services.task_manager import (
-    _append_ppt_to_ppt_reference_guidance,
-    process_ppt_to_ppt_task,
-)
+from services.tasks.common import _append_ppt_to_ppt_reference_guidance
+from services.tasks.renovation import process_ppt_to_ppt_task
 
 
 class FakeRenderer:

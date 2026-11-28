@@ -3,6 +3,7 @@ import type { GenerationMode, HarnessTemplate, NoThinkOptions, Project, VisualSt
 import * as api from '@/api/endpoints';
 import { debounce, normalizeProject, normalizeErrorMessage } from '@/utils';
 import { devLog } from '@/utils/logger';
+import { pollTaskStatus } from '@/utils/pollTask';
 import { getT } from '@/utils/i18nHelper';
 
 const storeI18n = {
@@ -549,16 +550,11 @@ const debouncedUpdatePage = debounce(
     }
     const projectId = currentProject.id!;
 
-    const poll = async () => {
-      try {
+    const handle = pollTaskStatus({
+      projectId,
+      taskId,
+      onTask: async (task) => {
         devLog(`[轮询] 查询任务状态: ${taskId}`);
-        const response = await api.getTaskStatus(projectId, taskId);
-        const task = response.data;
-        
-        if (!task) {
-          console.warn('[轮询] 响应中没有任务数据');
-          return;
-        }
 
         // 更新进度
         if (task.progress) {
@@ -589,7 +585,7 @@ const debouncedUpdatePage = debounce(
         } else if (task.status === 'PENDING' || task.status === 'PROCESSING') {
           // 继续轮询（PENDING 或 PROCESSING）
           devLog(`[轮询] Task ${taskId} 处理中，2秒后继续轮询...`);
-          setTimeout(poll, 2000);
+          return true;
         } else {
           // 未知状态，停止轮询
           console.warn(`[轮询] Task ${taskId} 未知状态: ${task.status}，停止轮询`);
@@ -600,17 +596,24 @@ const debouncedUpdatePage = debounce(
             isGlobalLoading: false
           });
         }
-      } catch (error: any) {
+        return false;
+      },
+      onMissing: () => {
+        console.warn('[轮询] 响应中没有任务数据');
+        return false;
+      },
+      onError: async (error: any) => {
         console.error('任务轮询错误:', error);
         set({ 
           error: normalizeErrorMessage(error.message || t('store.taskQueryFailed')),
           activeTaskId: null,
           isGlobalLoading: false
         });
-      }
-    };
+        return false;
+      },
+    });
 
-    await poll();
+    await handle.firstTick;
   },
 
   // 生成大纲（同步操作，不需要轮询）
@@ -885,11 +888,11 @@ const debouncedUpdatePage = debounce(
         }
 
         let pollErrors = 0;
-        const pollAndSync = async () => {
-          try {
-            const taskResponse = await api.getTaskStatus(projectId, taskId);
-            const task = taskResponse.data;
-
+        pollTaskStatus({
+          projectId,
+          taskId,
+          initialDelayMs: 2000,
+          onTask: async (task) => {
             if (task) {
               if (task.progress) {
                 set({ taskProgress: task.progress });
@@ -908,10 +911,12 @@ const debouncedUpdatePage = debounce(
                 });
                 await get().syncProject();
               } else if (task.status === 'PENDING' || task.status === 'PROCESSING') {
-                setTimeout(pollAndSync, 2000);
+                return true;
               }
             }
-          } catch (error: any) {
+            return false;
+          },
+          onError: async (error: any) => {
             console.error('[生成描述] 轮询错误:', error);
             pollErrors++;
             if (pollErrors >= 10) {
@@ -922,14 +927,13 @@ const debouncedUpdatePage = debounce(
                 error: normalizeErrorMessage(error.message || t('store.generateDescTimeout'))
               });
               await get().syncProject();
-              return;
+              return false;
             }
             await get().syncProject();
-            setTimeout(pollAndSync, 2000);
-          }
-        };
+            return true;
+          },
+        });
 
-        setTimeout(pollAndSync, 2000);
 
       } catch (error: any) {
         console.error('[生成描述] 启动任务失败:', error);
@@ -1084,16 +1088,11 @@ const debouncedUpdatePage = debounce(
     }
     const projectId = currentProject.id!;
 
-    const poll = async () => {
-      try {
-        const response = await api.getTaskStatus(projectId, taskId);
-        const task = response.data;
-        
-        if (!task) {
-          console.warn('[批量轮询] 响应中没有任务数据');
-          return;
-        }
-
+    // 开始轮询（不 await，立即返回让 UI 继续响应）
+    pollTaskStatus({
+      projectId,
+      taskId,
+      onTask: async (task) => {
         devLog(`[批量轮询] Task ${taskId} 状态: ${task.status}`, task.progress);
 
         // 检查任务状态
@@ -1193,7 +1192,7 @@ const debouncedUpdatePage = debounce(
           }
 
           devLog(`[批量轮询] Task ${taskId} 处理中，2秒后继续轮询...`);
-          setTimeout(poll, 2000);
+          return true;
         } else {
           // 未知状态，停止轮询
           console.warn(`[批量轮询] Task ${taskId} 未知状态: ${task.status}，停止轮询`);
@@ -1206,7 +1205,13 @@ const debouncedUpdatePage = debounce(
           });
           set({ pageGeneratingTasks: newTasks });
         }
-      } catch (error: any) {
+        return false;
+      },
+      onMissing: () => {
+        console.warn('[批量轮询] 响应中没有任务数据');
+        return false;
+      },
+      onError: async (error: any) => {
         console.error('[批量轮询] 轮询错误:', error);
         // 清除所有相关页面的任务记录
         const { pageGeneratingTasks } = get();
@@ -1217,11 +1222,9 @@ const debouncedUpdatePage = debounce(
           }
         });
         set({ pageGeneratingTasks: newTasks });
-      }
-    };
-
-    // 开始轮询（不 await，立即返回让 UI 继续响应）
-    poll();
+        return false;
+      },
+    });
   },
 
   // 编辑页面图片（异步）

@@ -73,7 +73,7 @@ def test_settings_cannot_enable_private_fields(configuration):
 
 
 def test_settings_failure_does_not_leak_notes_into_generation_input():
-    from services.task_manager import _append_extra_fields
+    from services.tasks.common import _append_extra_fields
     description = {'text': '正文', 'extra_fields': {'演讲者备注': 'SECRET', '排版布局': '横排'}}
     with patch('models.Settings.get_settings', side_effect=RuntimeError('unavailable')):
         text = _append_extra_fields('正文', description)

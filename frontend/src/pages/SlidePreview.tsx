@@ -1,203 +1,13 @@
-// TODO: split components
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
 import { useT } from '@/hooks/useT';
+import { previewI18n } from './slidePreview/i18n';
+import { useVideoExportSettings } from './slidePreview/useVideoExportSettings';
+import { VideoExportDialog } from './slidePreview/VideoExportDialog';
+import { usePageEditSession } from './slidePreview/usePageEditSession';
+import { EditPageModal } from './slidePreview/EditPageModal';
 import { devLog } from '@/utils/logger';
 
-// 组件内翻译
-const previewI18n = {
-  zh: {
-    home: { title: '兰台' },
-    nav: { home: '主页', materialGenerate: '素材生成' },
-    slidePreview: {
-      pageGenerating: "该页面正在生成中，请稍候...", generationStarted: "已开始生成图片，请稍候...",
-      versionSwitched: "已切换到该版本", outlineSaved: "大纲和描述已保存",
-      materialsAdded: "已添加 {{count}} 个素材", exportStarted: "导出任务已开始，可在导出任务面板查看进度",
-      cannotRefresh: "无法刷新：缺少项目ID", refreshSuccess: "刷新成功",
-      extraRequirementsSaved: "额外要求已保存", styleDescSaved: "风格描述已保存",
-      exportSettingsSaved: "导出设置已保存", aspectRatioSaved: "画面比例已保存", loadTemplateFailed: "加载模板失败", templateChanged: "模板更换成功",
-      saveFailed: "保存失败: {{error}}", refreshFailed: "刷新失败，请稍后重试",
-      loadMaterialFailed: "加载素材失败: {{error}}", templateChangeFailed: "更换模板失败: {{error}}",
-      versionSwitchFailed: "切换失败: {{error}}", unknownError: "未知错误",
-      regionCropSuccess: "已将选中区域添加为参考图片，可在下方\"上传图片\"中查看与删除",
-      regionCropFailed: "无法从当前图片裁剪区域（浏览器安全限制）。可以尝试手动上传参考图片。"
-    },
-    preview: {
-      title: "预览", pageCount: "共 {{count}} 页", export: "导出",
-      exportPptx: "导出为 PPTX", exportPdf: "导出为 PDF",
-      exportImages: "导出为图片",
-      exportVideo: "导出为讲解视频",
-      videoExportTitle: "讲解视频导出设置",
-      videoExportSubtitle: "在最后一步统一配置旁白风格，适配路演、总结、发布会或学术报告等不同场景。",
-      videoVoiceLabel: "语音音色",
-      videoSpeedLabel: "语速",
-      videoSpeedHint: "0.7 慢 — 1.0 默认 — 1.2 快",
-      videoNarrationPresetTitle: "旁白策略",
-      videoNarrationPersona: "演讲者人设",
-      videoNarrationAudience: "目标受众",
-      videoNarrationTone: "演讲基调",
-      videoNarrationTopic: "核心主题",
-      videoNarrationTopicPlaceholder: "例如：英伟达的发展史与技术演进",
-      videoNarrationLength: "单页字数范围",
-      videoNarrationAdvanced: "高级配置",
-      videoNarrationCollapse: "收起高级配置",
-      videoNarrationAdvancedHint: "这些参数只在导出前生效，不会影响页面内容本身。",
-      videoNarrationMinWords: "最少字数",
-      videoNarrationMaxWords: "最多字数",
-      videoNarrationSummaryLabel: "当前策略",
-      videoNarrationGenerateMissing: "自动为缺失旁白的页面生成讲稿",
-      videoUseElevenLabs: "使用 ElevenLabs 语音合成",
-      videoElevenLabsNoKey: "尚未配置 ElevenLabs API Key，语音合成将无法使用。",
-      videoElevenLabsGoSettings: "前往设置",
-      videoEnableKenBurns: "启用画面动效",
-      videoKenBurnsTip: "为每页幻灯片添加缓慢的缩放或平移动画，让视频画面更有节奏感",
-      videoIncludeNoImage: "包含未配图页面（生成占位帧）",
-      videoStartExport: "开始导出",
-      videoCancel: "取消",
-      exportSelectedPages: "将导出选中的 {{count}} 页",
-      regenerate: "重新生成", regenerating: "生成中...",
-      editMode: "编辑模式", viewMode: "查看模式", page: "第 {{num}} 页",
-      projectSettings: "项目设置", changeTemplate: "更换模板", refresh: "刷新",
-      batchGenerate: "批量生成图片 ({{count}})", generateSelected: "生成选中页面 ({{count}})",
-      multiSelect: "多选", cancelMultiSelect: "取消多选", pagesUnit: "页",
-      noPages: "还没有页面", noPagesHint: "请先返回编辑页面添加内容", backToEdit: "返回编辑",
-      generating: "正在生成中...", queued: "排队等待生成...", notGenerated: "尚未生成图片", generateThisPage: "生成此页",
-      prevPage: "上一页", nextPage: "下一页", historyVersions: "历史版本",
-      versions: "版本", version: "版本", current: "当前", editPage: "编辑页面",
-      regionSelect: "区域选图", endRegionSelect: "结束区域选图",
-      pageOutline: "页面大纲（可编辑）", pageDescription: "页面描述（可编辑）",
-      enterTitle: "输入页面标题", pointsPerLine: "要点（每行一个）",
-      enterPointsPerLine: "每行输入一个要点", enterDescription: "输入页面的详细描述内容",
-      selectContextImages: "选择上下文图片（可选）", useTemplateImage: "使用模板图片",
-      imagesInDescription: "描述中的图片", uploadImages: "上传图片",
-      selectFromMaterials: "从素材库选择", upload: "上传",
-      editPromptLabel: "输入修改指令(将自动添加页面描述)",
-      editPromptPlaceholder: "例如：将框选区域内的素材移除、把背景改成蓝色、增大标题字号、更改文本框样式为虚线...",
-      saveOutlineOnly: "仅保存大纲/描述", generateImage: "生成图片",
-      templateModalDesc: "选择一个新的模板将应用到后续PPT页面生成（不影响已经生成的页面）。你可以选择预设模板、已有模板或上传新模板。",
-      useTextStyle: "使用文字描述风格",
-      applyStyle: "应用风格",
-      styleSaved: "风格描述已保存",
-      uploadingTemplate: "正在上传模板...",
-      resolution1KWarning: "1K分辨率警告",
-      resolution1KWarningText: "当前使用 1K 分辨率 生成图片，可能导致渲染的文字乱码或模糊。",
-      resolution1KWarningHint: "建议在「项目设置 → 全局设置」中切换到 2K 或 4K 分辨率以获得更清晰的效果。",
-      dontShowAgain: "不再提示", generateAnyway: "仍然生成",
-      confirmRegenerateSelected: "将重新生成选中的 {{count}} 页（历史记录将会保存），确定继续吗？",
-      confirmRegenerateAll: "将重新生成所有页面（历史记录将会保存），确定继续吗？",
-      confirmRegenerateTitle: "确认重新生成",
-      generationFailed: "生成失败",
-      disabledExportTip: "还没有任何已生成图片，请先至少生成 1 页图片",
-      messages: {
-        exportSuccess: "导出成功", exportFailed: "导出失败",
-        regenerateSuccess: "重新生成完成", regenerateFailed: "重新生成失败",
-        loadingProject: "加载项目中...", processing: "处理中...",
-        creatingPdf: "正在创建PDF...",
-        complete: "完成！"
-      }
-    },
-    outline: {
-      titleLabel: "标题",
-      keyPoints: "要点"
-    }
-  },
-  en: {
-    home: { title: 'Lantai PPT Agent' },
-    nav: { home: 'Home', materialGenerate: 'Generate Material' },
-    slidePreview: {
-      pageGenerating: "This page is generating, please wait...", generationStarted: "Image generation started, please wait...",
-      versionSwitched: "Switched to this version", outlineSaved: "Outline and description saved",
-      materialsAdded: "Added {{count}} material(s)", exportStarted: "Export task started, check progress in export tasks panel",
-      cannotRefresh: "Cannot refresh: Missing project ID", refreshSuccess: "Refresh successful",
-      extraRequirementsSaved: "Extra requirements saved", styleDescSaved: "Style description saved",
-      exportSettingsSaved: "Export settings saved", aspectRatioSaved: "Aspect ratio saved", loadTemplateFailed: "Failed to load template", templateChanged: "Template changed successfully",
-      saveFailed: "Save failed: {{error}}", refreshFailed: "Refresh failed, please try again later",
-      loadMaterialFailed: "Failed to load material: {{error}}", templateChangeFailed: "Failed to change template: {{error}}",
-      versionSwitchFailed: "Switch failed: {{error}}", unknownError: "Unknown error",
-      regionCropSuccess: "Selected region added as reference image. You can view and delete it in \"Upload Images\" below.",
-      regionCropFailed: "Cannot crop from current image (browser security restriction). Try uploading a reference image manually."
-    },
-    preview: {
-      title: "Preview", pageCount: "{{count}} pages", export: "Export",
-      exportPptx: "Export as PPTX", exportPdf: "Export as PDF",
-      exportImages: "Export as Images",
-      exportVideo: "Export as Narration Video",
-      videoExportTitle: "Narration Video Export Settings",
-      videoExportSubtitle: "Tune the narration strategy in the final export step for demos, annual recaps, launches, or academic talks.",
-      videoVoiceLabel: "Voice",
-      videoSpeedLabel: "Speech speed",
-      videoSpeedHint: "0.7 slower — 1.0 default — 1.2 faster",
-      videoNarrationPresetTitle: "Narration Strategy",
-      videoNarrationPersona: "Speaker persona",
-      videoNarrationAudience: "Target audience",
-      videoNarrationTone: "Speech tone",
-      videoNarrationTopic: "Core topic",
-      videoNarrationTopicPlaceholder: "For example: the history and technological evolution of Nvidia",
-      videoNarrationLength: "Words per slide",
-      videoNarrationAdvanced: "Advanced settings",
-      videoNarrationCollapse: "Hide advanced settings",
-      videoNarrationAdvancedHint: "These options only affect narration generation during export.",
-      videoNarrationMinWords: "Min words",
-      videoNarrationMaxWords: "Max words",
-      videoNarrationSummaryLabel: "Current strategy",
-      videoNarrationGenerateMissing: "Auto-generate narration for slides that are missing it",
-      videoUseElevenLabs: "Use ElevenLabs text-to-speech",
-      videoElevenLabsNoKey: "No ElevenLabs API Key configured — voice synthesis will not work.",
-      videoElevenLabsGoSettings: "Go to Settings",
-      videoEnableKenBurns: "Enable camera motion",
-      videoKenBurnsTip: "Adds slow zoom or pan animation to each slide for a more dynamic video",
-      videoIncludeNoImage: "Include pages without images (placeholder frames)",
-      videoStartExport: "Start Export",
-      videoCancel: "Cancel",
-      exportSelectedPages: "Will export {{count}} selected page(s)",
-      regenerate: "Regenerate", regenerating: "Generating...",
-      editMode: "Edit Mode", viewMode: "View Mode", page: "Page {{num}}",
-      projectSettings: "Project Settings", changeTemplate: "Change Template", refresh: "Refresh",
-      batchGenerate: "Batch Generate Images ({{count}})", generateSelected: "Generate Selected ({{count}})",
-      multiSelect: "Multi-select", cancelMultiSelect: "Cancel Multi-select", pagesUnit: " pages",
-      noPages: "No pages yet", noPagesHint: "Please go back to editor to add content first", backToEdit: "Back to Editor",
-      generating: "Generating...", queued: "Queued for generation...", notGenerated: "Image not generated yet", generateThisPage: "Generate This Page",
-      prevPage: "Previous", nextPage: "Next", historyVersions: "History Versions",
-      versions: "Versions", version: "Version", current: "Current", editPage: "Edit Page",
-      regionSelect: "Region Select", endRegionSelect: "End Region Select",
-      pageOutline: "Page Outline (Editable)", pageDescription: "Page Description (Editable)",
-      enterTitle: "Enter page title", pointsPerLine: "Key Points (one per line)",
-      enterPointsPerLine: "Enter one key point per line", enterDescription: "Enter detailed page description",
-      selectContextImages: "Select Context Images (Optional)", useTemplateImage: "Use Template Image",
-      imagesInDescription: "Images in Description", uploadImages: "Upload Images",
-      selectFromMaterials: "Select from Materials", upload: "Upload",
-      editPromptLabel: "Enter edit instructions (page description will be auto-added)",
-      editPromptPlaceholder: "e.g., Remove elements in selected area, change background to blue, increase title font size, change text box style to dashed...",
-      saveOutlineOnly: "Save Outline/Description Only", generateImage: "Generate Image",
-      templateModalDesc: "Selecting a new template will apply to future PPT page generation (won't affect already generated pages). You can choose preset templates, existing templates, or upload a new one.",
-      useTextStyle: "Use text description for style",
-      applyStyle: "Apply Style",
-      styleSaved: "Style description saved",
-      uploadingTemplate: "Uploading template...",
-      resolution1KWarning: "1K Resolution Warning",
-      resolution1KWarningText: "Currently using 1K resolution for image generation, which may cause garbled or blurry text.",
-      resolution1KWarningHint: "It's recommended to switch to 2K or 4K resolution in \"Project Settings → Global Settings\" for clearer results.",
-      dontShowAgain: "Don't show again", generateAnyway: "Generate Anyway",
-      confirmRegenerateSelected: "Will regenerate {{count}} selected page(s) (history will be saved). Continue?",
-      confirmRegenerateAll: "Will regenerate all pages (history will be saved). Continue?",
-      confirmRegenerateTitle: "Confirm Regenerate",
-      generationFailed: "Generation failed",
-      disabledExportTip: "No generated images yet. Please generate at least 1 page image first",
-      messages: {
-        exportSuccess: "Export successful", exportFailed: "Export failed",
-        regenerateSuccess: "Regeneration complete", regenerateFailed: "Failed to regenerate",
-        loadingProject: "Loading project...", processing: "Processing...",
-        creatingPdf: "Creating PDF...",
-        complete: "Complete!"
-      }
-    },
-    outline: {
-      titleLabel: "Title",
-      keyPoints: "Key Points"
-    }
-  }
-};
 import {
   Home,
   ArrowLeft,
@@ -206,11 +16,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Sparkles,
-  ChevronDown,
-  ChevronUp,
-  X,
   Upload,
-  Image as ImageIcon,
   ImagePlus,
   Settings,
   CheckSquare,
@@ -219,73 +25,21 @@ import {
   FileText,
   Loader2,
 } from 'lucide-react';
-import { Button, Loading, Modal, Textarea, useToast, useConfirm, MaterialSelector, ProjectSettingsModal, ExportTasksPanel, TextStyleSelector, CreditEstimateBadge } from '@/components/shared';
+import { Button, Loading, Modal, useToast, useConfirm, MaterialSelector, ProjectSettingsModal, ExportTasksPanel, TextStyleSelector, CreditEstimateBadge } from '@/components/shared';
 import { MaterialGeneratorModal } from '@/components/shared/MaterialGeneratorModal';
 import { TemplateSelector, getTemplateFile } from '@/components/shared/TemplateSelector';
 import { listUserTemplates, type UserTemplate } from '@/api/endpoints';
-import { materialUrlToFile } from '@/components/shared/MaterialSelector';
-import type { Material } from '@/api/endpoints';
 import { SlideCard } from '@/components/preview/SlideCard';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useExportTasksStore, type ExportTaskType } from '@/store/useExportTasksStore';
 import { getImageUrl } from '@/api/client';
-import { getPageImageVersions, setCurrentImageVersion, updateProject, uploadTemplate, exportPPTX as apiExportPPTX, exportPDF as apiExportPDF, exportImages as apiExportImages, exportVideo as apiExportVideo, getSettings, getElevenLabsVoices } from '@/api/endpoints';
-import type { ImageVersion, DescriptionContent, Page, NarrationConfig } from '@/types';
+import { getPageImageVersions, setCurrentImageVersion, updateProject, uploadTemplate, exportPPTX as apiExportPPTX, exportPDF as apiExportPDF, exportImages as apiExportImages, exportVideo as apiExportVideo, getSettings } from '@/api/endpoints';
+import type { ImageVersion } from '@/types';
 import { normalizeErrorMessage } from '@/utils';
-
-const VIDEO_VOICE_OPTIONS = [
-  { group: '中文', voices: [
-    { id: 'zh-CN-XiaoxiaoNeural', label: '晓晓（女声）', lang: 'zh' },
-    { id: 'zh-CN-YunxiNeural', label: '云希（男声）', lang: 'zh' },
-    { id: 'zh-CN-YunjianNeural', label: '云健（男声）', lang: 'zh' },
-    { id: 'zh-CN-XiaoyiNeural', label: '晓伊（女声）', lang: 'zh' },
-  ]},
-  { group: 'English', voices: [
-    { id: 'en-US-JennyNeural', label: 'Jenny (Female)', lang: 'en' },
-    { id: 'en-US-GuyNeural', label: 'Guy (Male)', lang: 'en' },
-    { id: 'en-US-AriaNeural', label: 'Aria (Female)', lang: 'en' },
-    { id: 'en-US-DavisNeural', label: 'Davis (Male)', lang: 'en' },
-  ]},
-  { group: '日本語', voices: [
-    { id: 'ja-JP-NanamiNeural', label: 'Nanami（女声）', lang: 'ja' },
-    { id: 'ja-JP-KeitaNeural', label: 'Keita（男声）', lang: 'ja' },
-  ]},
-];
-
-const NARRATION_PERSONA_OPTIONS = [
-  { value: 'charismatic keynote speaker', zh: '演讲家', en: 'Keynote speaker' },
-  { value: 'knowledgeable and patient university professor', zh: '大学教授', en: 'University professor' },
-  { value: 'confident corporate executive', zh: '企业高管', en: 'Corporate executive' },
-  { value: 'engaging online content creator', zh: '自媒体讲述者', en: 'Content creator' },
-];
-
-const NARRATION_AUDIENCE_OPTIONS = [
-  { value: 'the general public with no technical background', zh: '普通大众', en: 'General public' },
-  { value: 'industry experts and seasoned professionals', zh: '行业专家', en: 'Industry experts' },
-  { value: 'potential investors and venture capitalists', zh: '投资人和 VC', en: 'Investors and VCs' },
-  { value: 'internal team members and employees', zh: '内部团队成员', en: 'Internal team' },
-];
-
-const NARRATION_TONE_OPTIONS = [
-  { value: 'inspiring, passionate, and persuasive', zh: '激情说服型', en: 'Inspiring and persuasive' },
-  { value: 'analytical, data-driven, and highly professional', zh: '理性数据流', en: 'Analytical and professional' },
-  { value: 'storytelling-focused, emotional, and captivating', zh: '故事沉浸型', en: 'Storytelling and emotional' },
-  { value: 'conversational, witty, and approachable', zh: '轻松聊天型', en: 'Conversational and witty' },
-];
-
-const DEFAULT_VIDEO_NARRATION_CONFIG: NarrationConfig = {
-  speaker_persona: 'knowledgeable and patient university professor',
-  target_audience: 'the general public with no technical background',
-  speech_tone: 'analytical, data-driven, and highly professional',
-  presentation_topic: '',
-  min_words: 100,
-  max_words: 200,
-};
 
 export const SlidePreview: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { i18n } = useTranslation();
   const t = useT(previewI18n);
   const { projectId } = useParams<{ projectId: string }>();
   const fromHistory = (location.state as any)?.from === 'history';
@@ -293,9 +47,7 @@ export const SlidePreview: React.FC = () => {
     currentProject,
     syncProject,
     generateImages,
-    editPageImage,
     deletePageById,
-    updatePageLocal,
     isGlobalLoading,
     taskProgress,
     pageGeneratingTasks,
@@ -310,56 +62,22 @@ export const SlidePreview: React.FC = () => {
   }, [restoreActiveTasks]);
 
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
   const [useTextStyleMode, setUseTextStyleMode] = useState(false);
   const [draftTemplateStyle, setDraftTemplateStyle] = useState('');
-  const [editPrompt, setEditPrompt] = useState('');
-  // 大纲和描述编辑状态
-  const [editOutlineTitle, setEditOutlineTitle] = useState('');
-  const [editOutlinePoints, setEditOutlinePoints] = useState('');
-  const [editDescription, setEditDescription] = useState('');
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [showExportTasksPanel, setShowExportTasksPanel] = useState(false);
   const [showVideoExportDialog, setShowVideoExportDialog] = useState(false);
-  const [videoEnableKenBurns, setVideoEnableKenBurns] = useState(false);
-  const [videoIncludeNoImage, setVideoIncludeNoImage] = useState(false);
-  const [videoVoice, setVideoVoice] = useState('zh-CN-XiaoxiaoNeural');
-  const [videoSpeed, setVideoSpeed] = useState<number>(() => {
-    const stored = parseFloat(localStorage.getItem('videoSpeed') || '');
-    return Number.isFinite(stored) && stored >= 0.7 && stored <= 1.2 ? stored : 1.0;
-  });
-  const [elevenLabsEnabled, setElevenLabsEnabled] = useState(() => localStorage.getItem('elevenLabsEnabled') === 'true');
-  const [elevenLabsVoiceId, setElevenLabsVoiceId] = useState(() => localStorage.getItem('elevenLabsVoiceId') || '');
-  const [elevenLabsApiKeyConfigured, setElevenLabsApiKeyConfigured] = useState(false);
-  const [elevenLabsVoices, setElevenLabsVoices] = useState<{ id: string; name: string; languages?: string[]; accent?: string | null }[]>([]);
-  const [elevenLabsVoicesLoading, setElevenLabsVoicesLoading] = useState(false);
-  const [outputLanguage, setOutputLanguage] = useState<string>('zh');
-  useEffect(() => { localStorage.setItem('elevenLabsEnabled', String(elevenLabsEnabled)); }, [elevenLabsEnabled]);
-  useEffect(() => { if (elevenLabsVoiceId) localStorage.setItem('elevenLabsVoiceId', elevenLabsVoiceId); }, [elevenLabsVoiceId]);
-  useEffect(() => { localStorage.setItem('videoSpeed', String(videoSpeed)); }, [videoSpeed]);
-  const [videoNarrationConfig, setVideoNarrationConfig] = useState<NarrationConfig>(DEFAULT_VIDEO_NARRATION_CONFIG);
-  const [videoShowAdvancedNarration, setVideoShowAdvancedNarration] = useState(false);
+  const videoExport = useVideoExportSettings(currentProject);
   // 多选导出相关状态
   const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
   const [selectedPageIds, setSelectedPageIds] = useState<Set<string>>(new Set());
-  const [isOutlineExpanded, setIsOutlineExpanded] = useState(false);
-  const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [imageVersions, setImageVersions] = useState<ImageVersion[]>([]);
   const [showVersionMenu, setShowVersionMenu] = useState(false);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [selectedPresetTemplateId, setSelectedPresetTemplateId] = useState<string | null>(null);
   const [isUploadingTemplate, setIsUploadingTemplate] = useState(false);
-  const [selectedContextImages, setSelectedContextImages] = useState<{
-    useTemplate: boolean;
-    descImageUrls: string[];
-    uploadedFiles: File[];
-  }>({
-    useTemplate: false,
-    descImageUrls: [],
-    uploadedFiles: [],
-  });
   const [extraRequirements, setExtraRequirements] = useState<string>('');
   const [isSavingRequirements, setIsSavingRequirements] = useState(false);
   const isEditingRequirements = useRef(false); // 跟踪用户是否正在编辑额外要求
@@ -397,24 +115,10 @@ export const SlidePreview: React.FC = () => {
   const [show1KWarningDialog, setShow1KWarningDialog] = useState(false);
   const [skip1KWarningChecked, setSkip1KWarningChecked] = useState(false);
   const [pending1KAction, setPending1KAction] = useState<(() => Promise<void>) | null>(null);
-  // 每页编辑参数缓存（前端会话内缓存，便于重复执行）
-  const [editContextByPage, setEditContextByPage] = useState<Record<string, {
-    prompt: string;
-    contextImages: {
-      useTemplate: boolean;
-      descImageUrls: string[];
-      uploadedFiles: File[];
-    };
-  }>>({});
-
-  // 预览图矩形选择状态（编辑弹窗内）
-  const imageRef = useRef<HTMLImageElement | null>(null);
-  const [isRegionSelectionMode, setIsRegionSelectionMode] = useState(false);
-  const [isSelectingRegion, setIsSelectingRegion] = useState(false);
-  const [selectionStart, setSelectionStart] = useState<{ x: number; y: number } | null>(null);
-  const [selectionRect, setSelectionRect] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   const { show, ToastContainer } = useToast();
   const { confirm, ConfirmDialog } = useConfirm();
+  const pageEdit = usePageEditSession({ selectedIndex, show });
+  const { handleEditPage, handleSelectMaterials } = pageEdit;
 
 
   // Memoize pages with generated images to avoid re-computing in multiple places
@@ -426,17 +130,6 @@ export const SlidePreview: React.FC = () => {
     () => currentProject?.pages?.some(p => p.generated_image_path) ?? false,
     [currentProject?.pages]
   );
-
-  useEffect(() => {
-    if (!currentProject) return;
-    const fallbackTopic = currentProject.idea_prompt?.trim()
-      || currentProject.pages.find(page => page.outline_content?.title)?.outline_content?.title
-      || '';
-    setVideoNarrationConfig(prev => ({
-      ...prev,
-      presentation_topic: prev.presentation_topic || fallbackTopic,
-    }));
-  }, [currentProject]);
 
   // 加载项目数据 & 用户模板
   useEffect(() => {
@@ -717,342 +410,6 @@ export const SlidePreview: React.FC = () => {
     }
   };
 
-  // 从描述内容中提取图片URL
-  const extractImageUrlsFromDescription = (descriptionContent: DescriptionContent | undefined): string[] => {
-    if (!descriptionContent) return [];
-    
-    // 处理两种格式
-    let text: string = '';
-    if ('text' in descriptionContent) {
-      text = descriptionContent.text as string;
-    } else if ('text_content' in descriptionContent && Array.isArray(descriptionContent.text_content)) {
-      text = descriptionContent.text_content.join('\n');
-    }
-    
-    if (!text) return [];
-    
-    // 匹配 markdown 图片语法: ![](url) 或 ![alt](url)
-    const pattern = /!\[.*?\]\((.*?)\)/g;
-    const matches: string[] = [];
-    let match: RegExpExecArray | null;
-    
-    while ((match = pattern.exec(text)) !== null) {
-      const url = match[1]?.trim();
-      // 只保留有效的HTTP/HTTPS URL
-      if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
-        matches.push(url);
-      }
-    }
-    
-    return matches;
-  };
-
-  const handleEditPage = () => {
-    if (!currentProject) return;
-    const page = currentProject.pages[selectedIndex];
-    const pageId = page?.id;
-
-    setIsOutlineExpanded(false);
-    setIsDescriptionExpanded(false);
-
-    // 初始化大纲和描述编辑状态
-    setEditOutlineTitle(page?.outline_content?.title || '');
-    setEditOutlinePoints(page?.outline_content?.points?.join('\n') || '');
-    // 提取描述文本
-    const descContent = page?.description_content;
-    let descText = '';
-    if (descContent) {
-      if ('text' in descContent) {
-        descText = descContent.text as string;
-      } else if ('text_content' in descContent && Array.isArray(descContent.text_content)) {
-        descText = descContent.text_content.join('\n');
-      }
-    }
-    setEditDescription(descText);
-
-    if (pageId && editContextByPage[pageId]) {
-      // 恢复该页上次编辑的内容和图片选择
-      const cached = editContextByPage[pageId];
-      setEditPrompt(cached.prompt);
-      setSelectedContextImages({
-        useTemplate: cached.contextImages.useTemplate,
-        descImageUrls: [...cached.contextImages.descImageUrls],
-        uploadedFiles: [...cached.contextImages.uploadedFiles],
-      });
-    } else {
-      // 首次编辑该页，使用默认值
-      setEditPrompt('');
-      setSelectedContextImages({
-        useTemplate: false,
-        descImageUrls: [],
-        uploadedFiles: [],
-      });
-    }
-
-    // 打开编辑弹窗时，清空上一次的选区和模式
-    setIsRegionSelectionMode(false);
-    setSelectionStart(null);
-    setSelectionRect(null);
-    setIsSelectingRegion(false);
-
-    setIsEditModalOpen(true);
-  };
-
-  // 保存大纲和描述修改
-  const handleSaveOutlineAndDescription = useCallback(() => {
-    if (!currentProject) return;
-    const page = currentProject.pages[selectedIndex];
-    if (!page?.id) return;
-
-    const updates: Partial<Page> = {};
-    
-    // 检查大纲是否有变化
-    const originalTitle = page.outline_content?.title || '';
-    const originalPoints = page.outline_content?.points?.join('\n') || '';
-    if (editOutlineTitle !== originalTitle || editOutlinePoints !== originalPoints) {
-      updates.outline_content = {
-        title: editOutlineTitle,
-        points: editOutlinePoints.split('\n').filter((p) => p.trim()),
-      };
-    }
-    
-    // 检查描述是否有变化
-    const descContent = page.description_content;
-    let originalDesc = '';
-    if (descContent) {
-      if ('text' in descContent) {
-        originalDesc = descContent.text as string;
-      } else if ('text_content' in descContent && Array.isArray(descContent.text_content)) {
-        originalDesc = descContent.text_content.join('\n');
-      }
-    }
-    if (editDescription !== originalDesc) {
-      updates.description_content = {
-        text: editDescription,
-      } as DescriptionContent;
-    }
-    
-    // 如果有修改，保存更新
-    if (Object.keys(updates).length > 0) {
-      updatePageLocal(page.id, updates);
-      show({ message: t('slidePreview.outlineSaved'), type: 'success' });
-    }
-  }, [currentProject, selectedIndex, editOutlineTitle, editOutlinePoints, editDescription, updatePageLocal, show]);
-
-  const handleSubmitEdit = useCallback(async () => {
-    if (!currentProject || !editPrompt.trim()) return;
-    
-    const page = currentProject.pages[selectedIndex];
-    if (!page.id) return;
-
-    // 先保存大纲和描述的修改
-    handleSaveOutlineAndDescription();
-
-    // 调用后端编辑接口
-    await editPageImage(
-      page.id,
-      editPrompt,
-      {
-        useTemplate: selectedContextImages.useTemplate,
-        descImageUrls: selectedContextImages.descImageUrls,
-        uploadedFiles: selectedContextImages.uploadedFiles.length > 0 
-          ? selectedContextImages.uploadedFiles 
-          : undefined,
-      }
-    );
-
-    // 缓存当前页的编辑上下文，便于后续快速重复执行
-    setEditContextByPage((prev) => ({
-      ...prev,
-      [page.id!]: {
-        prompt: editPrompt,
-        contextImages: {
-          useTemplate: selectedContextImages.useTemplate,
-          descImageUrls: [...selectedContextImages.descImageUrls],
-          uploadedFiles: [...selectedContextImages.uploadedFiles],
-        },
-      },
-    }));
-
-    setIsEditModalOpen(false);
-  }, [currentProject, selectedIndex, editPrompt, selectedContextImages, editPageImage, handleSaveOutlineAndDescription]);
-
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    setSelectedContextImages((prev) => ({
-      ...prev,
-      uploadedFiles: [...prev.uploadedFiles, ...files],
-    }));
-  };
-
-  const removeUploadedFile = (index: number) => {
-    setSelectedContextImages((prev) => ({
-      ...prev,
-      uploadedFiles: prev.uploadedFiles.filter((_, i) => i !== index),
-    }));
-  };
-
-  // Manage object URLs for uploaded files to prevent memory leaks
-  const uploadedFileUrls = useRef<string[]>([]);
-  useEffect(() => {
-    uploadedFileUrls.current.forEach(url => URL.revokeObjectURL(url));
-    uploadedFileUrls.current = selectedContextImages.uploadedFiles.map(file => URL.createObjectURL(file));
-  }, [selectedContextImages.uploadedFiles]);
-  useEffect(() => {
-    return () => {
-      uploadedFileUrls.current.forEach(url => URL.revokeObjectURL(url));
-    };
-  }, []);
-
-  const handleSelectMaterials = async (materials: Material[]) => {
-    try {
-      // 将选中的素材转换为File对象并添加到上传列表
-      const files = await Promise.all(
-        materials.map((material) => materialUrlToFile(material))
-      );
-      setSelectedContextImages((prev) => ({
-        ...prev,
-        uploadedFiles: [...prev.uploadedFiles, ...files],
-      }));
-      show({ message: t('slidePreview.materialsAdded', { count: materials.length }), type: 'success' });
-    } catch (error: any) {
-      console.error('加载素材失败:', error);
-      show({
-        message: t('slidePreview.loadMaterialFailed', { error: error.message || t('slidePreview.unknownError') }),
-        type: 'error',
-      });
-    }
-  };
-
-  // 编辑弹窗打开时，实时把输入与图片选择写入缓存（前端会话内）
-  useEffect(() => {
-    if (!isEditModalOpen || !currentProject) return;
-    const page = currentProject.pages[selectedIndex];
-    const pageId = page?.id;
-    if (!pageId) return;
-
-    setEditContextByPage((prev) => ({
-      ...prev,
-      [pageId]: {
-        prompt: editPrompt,
-        contextImages: {
-          useTemplate: selectedContextImages.useTemplate,
-          descImageUrls: [...selectedContextImages.descImageUrls],
-          uploadedFiles: [...selectedContextImages.uploadedFiles],
-        },
-      },
-    }));
-  }, [isEditModalOpen, currentProject, selectedIndex, editPrompt, selectedContextImages]);
-
-  // ========== 预览图矩形选择相关逻辑（编辑弹窗内） ==========
-  const handleSelectionMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!isRegionSelectionMode || !imageRef.current) return;
-    const rect = imageRef.current.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    if (x < 0 || y < 0 || x > rect.width || y > rect.height) return;
-    setIsSelectingRegion(true);
-    setSelectionStart({ x, y });
-    setSelectionRect(null);
-  };
-
-  const handleSelectionMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!isRegionSelectionMode || !isSelectingRegion || !selectionStart || !imageRef.current) return;
-    const rect = imageRef.current.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-
-    const clampedX = Math.max(0, Math.min(x, rect.width));
-    const clampedY = Math.max(0, Math.min(y, rect.height));
-
-    const left = Math.min(selectionStart.x, clampedX);
-    const top = Math.min(selectionStart.y, clampedY);
-    const width = Math.abs(clampedX - selectionStart.x);
-    const height = Math.abs(clampedY - selectionStart.y);
-
-    setSelectionRect({ left, top, width, height });
-  };
-
-  const handleSelectionMouseUp = async () => {
-    if (!isRegionSelectionMode || !isSelectingRegion || !selectionRect || !imageRef.current) {
-      setIsSelectingRegion(false);
-      setSelectionStart(null);
-      return;
-    }
-
-    // 结束拖拽，但保留选中的矩形，直到用户手动退出区域选图模式
-    setIsSelectingRegion(false);
-    setSelectionStart(null);
-
-    try {
-      const img = imageRef.current;
-      const { left, top, width, height } = selectionRect;
-      if (width < 10 || height < 10) {
-        // 选区太小，忽略
-        return;
-      }
-
-      // 将选区从展示尺寸映射到原始图片尺寸
-      const naturalWidth = img.naturalWidth;
-      const naturalHeight = img.naturalHeight;
-      const displayWidth = img.clientWidth;
-      const displayHeight = img.clientHeight;
-
-      if (!naturalWidth || !naturalHeight || !displayWidth || !displayHeight) return;
-
-      const scaleX = naturalWidth / displayWidth;
-      const scaleY = naturalHeight / displayHeight;
-
-      const sx = left * scaleX;
-      const sy = top * scaleY;
-      const sWidth = width * scaleX;
-      const sHeight = height * scaleY;
-
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(sWidth));
-      canvas.height = Math.max(1, Math.round(sHeight));
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      try {
-        ctx.drawImage(
-          img,
-          sx,
-          sy,
-          sWidth,
-          sHeight,
-          0,
-          0,
-          canvas.width,
-          canvas.height
-        );
-
-        canvas.toBlob((blob) => {
-          if (!blob) return;
-          const file = new File([blob], `crop-${Date.now()}.png`, { type: 'image/png' });
-          // 把选中区域作为额外参考图片加入上传列表
-          setSelectedContextImages((prev) => ({
-            ...prev,
-            uploadedFiles: [...prev.uploadedFiles, file],
-          }));
-          // 给用户一个明显反馈：选区已作为图片加入下方“上传图片”
-          show({
-            message: t('slidePreview.regionCropSuccess'),
-            type: 'success',
-          });
-        }, 'image/png');
-      } catch (e: any) {
-        console.error('裁剪选中区域失败（可能是跨域图片导致 canvas 被污染）:', e);
-        show({
-          message: t('slidePreview.regionCropFailed'),
-          type: 'error',
-        });
-      }
-    } finally {
-      // 不清理 selectionRect，让选区在界面上持续显示
-    }
-  };
-
   // 多选相关函数
   const togglePageSelection = (pageId: string) => {
     setSelectedPageIds(prev => {
@@ -1133,21 +490,9 @@ export const SlidePreview: React.FC = () => {
 
         show({ message: t('slidePreview.exportStarted'), type: 'success' });
 
-        const activeVoice = elevenLabsEnabled ? elevenLabsVoiceId : videoVoice;
-        const voiceLang = elevenLabsEnabled ? 'zh' : (VIDEO_VOICE_OPTIONS.flatMap(g => g.voices).find(v => v.id === videoVoice)?.lang || 'zh');
         const response = await apiExportVideo(projectId, {
           pageIds: exportPageIds,
-          enableKenBurns: videoEnableKenBurns,
-          includeNoImagePages: videoIncludeNoImage,
-          voice: activeVoice,
-          speed: videoSpeed,
-          language: voiceLang,
-          generateNarration: true,
-          presentationTopic: videoNarrationConfig.presentation_topic,
-          narrationConfig: {
-            ...videoNarrationConfig,
-            presentation_topic: videoNarrationConfig.presentation_topic,
-          },
+          ...videoExport.buildExportOptions(),
         });
         const taskId = response.data?.task_id;
 
@@ -1364,17 +709,6 @@ export const SlidePreview: React.FC = () => {
   );
   const missingImageCount = currentProject.pages.filter(p => !p.generated_image_path).length;
   const canExportImages = isMultiSelectMode ? selectedPageIds.size > 0 : hasImages;
-  const isEnglishUi = i18n.language?.startsWith('en');
-  const getNarrationOptionLabel = (options: Array<{ value: string; zh: string; en: string }>, value: string) => {
-    const match = options.find(item => item.value === value);
-    return match ? (isEnglishUi ? match.en : match.zh) : value;
-  };
-  const narrationSummary = [
-    videoNarrationConfig.presentation_topic,
-    `${t('preview.videoNarrationPersona')} · ${getNarrationOptionLabel(NARRATION_PERSONA_OPTIONS, videoNarrationConfig.speaker_persona)}`,
-    `${t('preview.videoNarrationAudience')} · ${getNarrationOptionLabel(NARRATION_AUDIENCE_OPTIONS, videoNarrationConfig.target_audience)}`,
-    `${t('preview.videoNarrationTone')} · ${getNarrationOptionLabel(NARRATION_TONE_OPTIONS, videoNarrationConfig.speech_tone)}`,
-  ].filter(Boolean).join(' / ');
 
   return (
     <div className="app-surface h-screen dark:bg-background-primary flex flex-col overflow-hidden">
@@ -1548,26 +882,7 @@ export const SlidePreview: React.FC = () => {
                 <button
                   onClick={async () => {
                     setShowExportMenu(false);
-                    try {
-                      const res = await getSettings();
-                      const hasKey = (res.data?.elevenlabs_api_key_length ?? 0) > 0;
-                      setElevenLabsApiKeyConfigured(hasKey);
-                      const lang = (res.data?.output_language as string | undefined) || 'zh';
-                      setOutputLanguage(lang);
-                      if (!hasKey) setElevenLabsEnabled(false);
-                      if (hasKey && elevenLabsEnabled && elevenLabsVoices.length === 0) {
-                        setElevenLabsVoicesLoading(true);
-                        try {
-                          const voicesRes = await getElevenLabsVoices();
-                          setElevenLabsVoices(voicesRes.data?.voices ?? []);
-                        } catch (error) {
-                          console.error('Failed to load ElevenLabs voices:', error);
-                        }
-                        setElevenLabsVoicesLoading(false);
-                      }
-                    } catch (error) {
-                      console.error('Failed to load settings before video export:', error);
-                    }
+                    await videoExport.prepare();
                     setShowVideoExportDialog(true);
                   }}
                   className="w-full px-4 py-2 text-left hover:bg-gray-50 dark:hover:bg-background-hover transition-colors text-sm"
@@ -1582,265 +897,13 @@ export const SlidePreview: React.FC = () => {
 
       {/* 视频导出设置弹窗 */}
       {showVideoExportDialog && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setShowVideoExportDialog(false)}>
-          <div className="bg-white dark:bg-background-secondary rounded-2xl shadow-xl p-6 w-[680px] max-w-[96vw] max-h-[88vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-            <h3 className="text-lg font-semibold">{t('preview.videoExportTitle')}</h3>
-            <p className="text-sm text-gray-500 dark:text-foreground-tertiary mt-1 mb-5">{t('preview.videoExportSubtitle')}</p>
-            <div className="space-y-5">
-              <div className="rounded-xl border border-gray-200 dark:border-border-primary p-4 space-y-4">
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <div className="text-sm font-medium">{t('preview.videoNarrationPresetTitle')}</div>
-                    <div className="text-xs text-gray-500 dark:text-foreground-tertiary mt-1">{t('preview.videoNarrationAdvancedHint')}</div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setVideoShowAdvancedNarration(prev => !prev)}
-                    className="text-sm text-banana-600 hover:text-banana-700"
-                  >
-                    {videoShowAdvancedNarration ? t('preview.videoNarrationCollapse') : t('preview.videoNarrationAdvanced')}
-                  </button>
-                </div>
-                <div className="rounded-lg border border-gray-200 dark:border-border-primary px-3 py-2 text-sm text-gray-700 dark:text-foreground-secondary">
-                  <span className="font-medium mr-2">{t('preview.videoNarrationSummaryLabel')}</span>
-                  <span>{narrationSummary}</span>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium mb-1.5">{t('preview.videoNarrationPersona')}</label>
-                    <select
-                      value={videoNarrationConfig.speaker_persona}
-                      onChange={e => setVideoNarrationConfig(prev => ({ ...prev, speaker_persona: e.target.value }))}
-                      className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-border-primary rounded-lg bg-white dark:bg-background-primary focus:outline-none focus:ring-2 focus:ring-banana-400"
-                    >
-                      {NARRATION_PERSONA_OPTIONS.map(option => (
-                        <option key={option.value} value={option.value}>
-                          {isEnglishUi ? option.en : option.zh}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium mb-1.5">{t('preview.videoNarrationAudience')}</label>
-                    <select
-                      value={videoNarrationConfig.target_audience}
-                      onChange={e => setVideoNarrationConfig(prev => ({ ...prev, target_audience: e.target.value }))}
-                      className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-border-primary rounded-lg bg-white dark:bg-background-primary focus:outline-none focus:ring-2 focus:ring-banana-400"
-                    >
-                      {NARRATION_AUDIENCE_OPTIONS.map(option => (
-                        <option key={option.value} value={option.value}>
-                          {isEnglishUi ? option.en : option.zh}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium mb-1.5">{t('preview.videoNarrationTone')}</label>
-                    <select
-                      value={videoNarrationConfig.speech_tone}
-                      onChange={e => setVideoNarrationConfig(prev => ({ ...prev, speech_tone: e.target.value }))}
-                      className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-border-primary rounded-lg bg-white dark:bg-background-primary focus:outline-none focus:ring-2 focus:ring-banana-400"
-                    >
-                      {NARRATION_TONE_OPTIONS.map(option => (
-                        <option key={option.value} value={option.value}>
-                          {isEnglishUi ? option.en : option.zh}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium mb-1.5">{t('preview.videoVoiceLabel')}</label>
-                    {elevenLabsEnabled ? (
-                      (() => {
-                        const targetLang = (outputLanguage || 'zh').toLowerCase();
-                        const matched = elevenLabsVoices.filter(v => (v.languages || []).some(l => l.toLowerCase() === targetLang));
-                        const noMatch = !elevenLabsVoicesLoading && elevenLabsVoices.length > 0 && matched.length === 0;
-                        const list = matched.length > 0 ? matched : elevenLabsVoices;
-                        return (
-                          <>
-                            <select
-                              value={elevenLabsVoiceId}
-                              onChange={e => setElevenLabsVoiceId(e.target.value)}
-                              disabled={elevenLabsVoicesLoading}
-                              className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-border-primary rounded-lg bg-white dark:bg-background-primary focus:outline-none focus:ring-2 focus:ring-banana-400 disabled:opacity-60"
-                            >
-                              {elevenLabsVoicesLoading ? (
-                                <option>{isEnglishUi ? 'Loading voices…' : '加载声音列表中…'}</option>
-                              ) : elevenLabsVoices.length === 0 ? (
-                                <option>{isEnglishUi ? 'No voices available' : '暂无可用声音'}</option>
-                              ) : list.map(v => {
-                                const langs = (v.languages || []).join(', ');
-                                const meta = [langs, v.accent].filter(Boolean).join(' · ');
-                                return (
-                                  <option key={v.id} value={v.id}>
-                                    {meta ? `${v.name} (${meta})` : v.name}
-                                  </option>
-                                );
-                              })}
-                            </select>
-                            {noMatch && (
-                              <div className="mt-2 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
-                                {isEnglishUi
-                                  ? `No ElevenLabs voice in your account supports the target language "${targetLang}". Showing all voices as fallback — generated audio may not sound natural.`
-                                  : `当前账号下没有支持目标语言"${targetLang}"的 ElevenLabs 声音，已显示全部声音作为兜底——生成的语音可能不自然。`}
-                              </div>
-                            )}
-                          </>
-                        );
-                      })()
-                    ) : (
-                      <select
-                        value={videoVoice}
-                        onChange={e => setVideoVoice(e.target.value)}
-                        className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-border-primary rounded-lg bg-white dark:bg-background-primary focus:outline-none focus:ring-2 focus:ring-banana-400"
-                      >
-                        {VIDEO_VOICE_OPTIONS.map(group => (
-                          <optgroup key={group.group} label={group.group}>
-                            {group.voices.map(v => (
-                              <option key={v.id} value={v.id}>{v.label}</option>
-                            ))}
-                          </optgroup>
-                        ))}
-                      </select>
-                    )}
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium mb-1.5 flex items-center justify-between">
-                      <span>{t('preview.videoSpeedLabel')}</span>
-                      <span className="text-xs font-mono text-gray-500 dark:text-text-secondary">{videoSpeed.toFixed(2)}×</span>
-                    </label>
-                    <input
-                      type="range"
-                      min={0.7}
-                      max={1.2}
-                      step={0.05}
-                      value={videoSpeed}
-                      onChange={e => setVideoSpeed(parseFloat(e.target.value))}
-                      className="w-full accent-banana-400"
-                    />
-                    <p className="mt-1 text-xs text-gray-500 dark:text-text-secondary">{t('preview.videoSpeedHint')}</p>
-                  </div>
-                </div>
-                {videoShowAdvancedNarration && (
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-sm font-medium mb-1.5">{t('preview.videoNarrationTopic')}</label>
-                      <input
-                        type="text"
-                        value={videoNarrationConfig.presentation_topic}
-                        onChange={e => setVideoNarrationConfig(prev => ({ ...prev, presentation_topic: e.target.value }))}
-                        placeholder={t('preview.videoNarrationTopicPlaceholder')}
-                        className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-border-primary rounded-lg bg-white dark:bg-background-primary focus:outline-none focus:ring-2 focus:ring-banana-400"
-                      />
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-sm font-medium mb-1.5">{t('preview.videoNarrationMinWords')}</label>
-                        <input
-                          type="number"
-                          min={30}
-                          max={300}
-                          value={videoNarrationConfig.min_words}
-                          onChange={e => setVideoNarrationConfig(prev => ({ ...prev, min_words: Number(e.target.value) || 30 }))}
-                          className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-border-primary rounded-lg bg-white dark:bg-background-primary focus:outline-none focus:ring-2 focus:ring-banana-400"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-medium mb-1.5">{t('preview.videoNarrationMaxWords')}</label>
-                        <input
-                          type="number"
-                          min={30}
-                          max={300}
-                          value={videoNarrationConfig.max_words}
-                          onChange={e => setVideoNarrationConfig(prev => ({ ...prev, max_words: Number(e.target.value) || 30 }))}
-                          className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-border-primary rounded-lg bg-white dark:bg-background-primary focus:outline-none focus:ring-2 focus:ring-banana-400"
-                        />
-                      </div>
-                    </div>
-                    <label className="flex items-center gap-3 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={elevenLabsEnabled}
-                        onChange={async e => {
-                          setElevenLabsEnabled(e.target.checked);
-                          if (e.target.checked && elevenLabsVoices.length === 0) {
-                            setElevenLabsVoicesLoading(true);
-                            try {
-                              const res = await getElevenLabsVoices();
-                              const voices = res.data?.voices ?? [];
-                              setElevenLabsVoices(voices);
-                              if (voices.length > 0 && !elevenLabsVoiceId) {
-                                setElevenLabsVoiceId(voices[0].id);
-                              }
-                            } catch (err: any) {
-                              console.error('[ElevenLabs] 获取声音列表失败', err);
-                              show({ message: err?.response?.data?.message || err?.message || '获取 ElevenLabs 声音列表失败', type: 'error' });
-                            }
-                            setElevenLabsVoicesLoading(false);
-                          }
-                        }}
-                        className="w-4 h-4 rounded border-gray-300 text-banana-500 focus:ring-banana-500"
-                      />
-                      <span className="text-sm">{t('preview.videoUseElevenLabs')}</span>
-                    </label>
-                    {elevenLabsEnabled && !elevenLabsApiKeyConfigured && (
-                      <div className="flex items-center gap-2 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">
-                        <span>{t('preview.videoElevenLabsNoKey')}</span>
-                        <button
-                          type="button"
-                          onClick={() => { setShowVideoExportDialog(false); navigate('/settings', { state: { from: location.pathname } }); }}
-                          className="underline underline-offset-2 hover:text-amber-900 dark:hover:text-amber-300 shrink-0"
-                        >
-                          {t('preview.videoElevenLabsGoSettings')}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-              <div className="space-y-3">
-                <label className="flex items-center gap-3 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={videoEnableKenBurns}
-                    onChange={e => setVideoEnableKenBurns(e.target.checked)}
-                    className="w-4 h-4 rounded border-gray-300 text-banana-500 focus:ring-banana-500"
-                  />
-                  <span className="text-sm">{t('preview.videoEnableKenBurns')}</span>
-                  <span className="relative group">
-                    <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-gray-200 dark:bg-gray-600 text-[10px] text-gray-500 dark:text-gray-300 cursor-help">?</span>
-                    <span className="absolute left-1/2 -translate-x-1/2 bottom-full mb-1.5 px-2.5 py-1.5 text-xs text-white bg-gray-800 dark:bg-gray-700 rounded-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
-                      {t('preview.videoKenBurnsTip')}
-                    </span>
-                  </span>
-                </label>
-                <label className="flex items-center gap-3 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={videoIncludeNoImage}
-                    onChange={e => setVideoIncludeNoImage(e.target.checked)}
-                    className="w-4 h-4 rounded border-gray-300 text-banana-500 focus:ring-banana-500"
-                  />
-                  <span className="text-sm">{t('preview.videoIncludeNoImage')}</span>
-                </label>
-              </div>
-            </div>
-            <div className="flex justify-end gap-3 mt-6">
-              <button
-                onClick={() => setShowVideoExportDialog(false)}
-                className="px-4 py-2 text-sm text-gray-600 dark:text-foreground-tertiary hover:bg-gray-100 dark:hover:bg-background-hover rounded-lg transition-colors"
-              >
-                {t('preview.videoCancel')}
-              </button>
-              <button
-                onClick={() => { setShowVideoExportDialog(false); handleExport('video'); }}
-                className="px-4 py-2 text-sm bg-banana-500 text-white rounded-lg hover:bg-banana-600 transition-colors"
-              >
-                {t('preview.videoStartExport')}
-              </button>
-            </div>
-          </div>
-        </div>
+        <VideoExportDialog
+          settings={videoExport}
+          onClose={() => setShowVideoExportDialog(false)}
+          onConfirm={() => { setShowVideoExportDialog(false); handleExport('video'); }}
+          onGoSettings={() => { setShowVideoExportDialog(false); navigate('/settings', { state: { from: location.pathname } }); }}
+          onError={(message) => show({ message, type: 'error' })}
+        />
       )}
 
       {/* 主内容区 */}
@@ -2195,287 +1258,15 @@ export const SlidePreview: React.FC = () => {
         </main>
       </div>
 
-      {/* 编辑对话框 */}
-      <Modal
-        isOpen={isEditModalOpen}
-        onClose={() => setIsEditModalOpen(false)}
-        title={t('preview.editPage')}
-        size="lg"
-      >
-        <div className="space-y-4">
-          {/* 图片（支持矩形区域选择） */}
-          <div
-            className="bg-gray-100 dark:bg-background-secondary rounded-lg overflow-hidden relative"
-            style={{ aspectRatio: aspectRatioStyle }}
-            onMouseDown={handleSelectionMouseDown}
-            onMouseMove={handleSelectionMouseMove}
-            onMouseUp={handleSelectionMouseUp}
-            onMouseLeave={handleSelectionMouseUp}
-          >
-            {imageUrl && (
-              <>
-                {/* 左上角：区域选图模式开关 */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    // 切换矩形选择模式
-                    setIsRegionSelectionMode((prev) => !prev);
-                    // 切模式时清空当前选区
-                    setSelectionStart(null);
-                    setSelectionRect(null);
-                    setIsSelectingRegion(false);
-                  }}
-                  className="absolute top-2 left-2 z-10 px-2 py-1 rounded bg-white/80 text-[10px] text-gray-700 dark:text-foreground-secondary hover:bg-banana-50 dark:hover:bg-background-hover shadow-sm dark:shadow-background-primary/30 flex items-center gap-1"
-                >
-                  <Sparkles size={12} />
-                  <span>{isRegionSelectionMode ? t('preview.endRegionSelect') : t('preview.regionSelect')}</span>
-                </button>
-
-                <img
-                  ref={imageRef}
-                  src={imageUrl}
-                  alt="Current slide"
-                  className="w-full h-full object-contain select-none"
-                  draggable={false}
-                  crossOrigin="anonymous"
-                />
-                {selectionRect && (
-                  <div
-                    className="absolute border-2 border-banana-500 bg-banana-400/10 pointer-events-none"
-                    style={{
-                      left: selectionRect.left,
-                      top: selectionRect.top,
-                      width: selectionRect.width,
-                      height: selectionRect.height,
-                    }}
-                  />
-                )}
-              </>
-            )}
-          </div>
-
-          {/* 大纲内容 - 可编辑 */}
-          <div className="bg-gray-50 dark:bg-background-primary rounded-lg border border-gray-200 dark:border-border-primary">
-            <button
-              onClick={() => setIsOutlineExpanded(!isOutlineExpanded)}
-              className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-100 dark:hover:bg-background-hover transition-colors"
-            >
-              <h4 className="text-sm font-semibold text-gray-700 dark:text-foreground-secondary">{t('preview.pageOutline')}</h4>
-              {isOutlineExpanded ? (
-                <ChevronUp size={18} className="text-gray-500 dark:text-foreground-tertiary" />
-              ) : (
-                <ChevronDown size={18} className="text-gray-500 dark:text-foreground-tertiary" />
-              )}
-            </button>
-            {isOutlineExpanded && (
-              <div className="px-4 pb-4 space-y-3">
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 dark:text-foreground-tertiary mb-1">{t('outline.titleLabel')}</label>
-                  <input
-                    type="text"
-                    value={editOutlineTitle}
-                    onChange={(e) => setEditOutlineTitle(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-border-primary bg-white dark:bg-background-secondary text-gray-900 dark:text-foreground-primary rounded-lg focus:outline-none focus:ring-2 focus:ring-banana-500"
-                    placeholder={t('preview.enterTitle')}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 dark:text-foreground-tertiary mb-1">{t('preview.pointsPerLine')}</label>
-                  <textarea
-                    value={editOutlinePoints}
-                    onChange={(e) => setEditOutlinePoints(e.target.value)}
-                    rows={4}
-                    className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-border-primary bg-white dark:bg-background-secondary text-gray-900 dark:text-foreground-primary rounded-lg focus:outline-none focus:ring-2 focus:ring-banana-500 resize-none"
-                    placeholder={t('preview.enterPointsPerLine')}
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* 描述内容 - 可编辑 */}
-          <div className="bg-blue-50 dark:bg-blue-900/30 rounded-lg border border-blue-200 dark:border-blue-700">
-            <button
-              onClick={() => setIsDescriptionExpanded(!isDescriptionExpanded)}
-              className="w-full px-4 py-3 flex items-center justify-between hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors"
-            >
-              <h4 className="text-sm font-semibold text-gray-700 dark:text-foreground-secondary">{t('preview.pageDescription')}</h4>
-              {isDescriptionExpanded ? (
-                <ChevronUp size={18} className="text-gray-500 dark:text-foreground-tertiary" />
-              ) : (
-                <ChevronDown size={18} className="text-gray-500 dark:text-foreground-tertiary" />
-              )}
-            </button>
-            {isDescriptionExpanded && (
-              <div className="px-4 pb-4">
-                <textarea
-                  value={editDescription}
-                  onChange={(e) => setEditDescription(e.target.value)}
-                  rows={8}
-                  className="w-full px-3 py-2 text-sm border border-blue-300 dark:border-blue-700 bg-white dark:bg-background-secondary text-gray-900 dark:text-foreground-primary rounded-lg focus:outline-none focus:ring-2 focus:ring-banana-500 resize-none"
-                  placeholder={t('preview.enterDescription')}
-                />
-              </div>
-            )}
-          </div>
-
-          {/* 上下文图片选择 */}
-          <div className="bg-gray-50 dark:bg-background-primary rounded-lg border border-gray-200 dark:border-border-primary p-4 space-y-4">
-            <h4 className="text-sm font-semibold text-gray-700 dark:text-foreground-secondary mb-3">{t('preview.selectContextImages')}</h4>
-            
-            {/* Template图片选择 */}
-            {currentProject?.template_image_path && (
-              <div className="flex items-center gap-3">
-                <input
-                  type="checkbox"
-                  id="use-template"
-                  checked={selectedContextImages.useTemplate}
-                  onChange={(e) =>
-                    setSelectedContextImages((prev) => ({
-                      ...prev,
-                      useTemplate: e.target.checked,
-                    }))
-                  }
-                  className="w-4 h-4 text-banana-600 rounded focus:ring-banana-500"
-                />
-                <label htmlFor="use-template" className="flex items-center gap-2 cursor-pointer">
-                  <ImageIcon size={16} className="text-gray-500 dark:text-foreground-tertiary" />
-                  <span className="text-sm text-gray-700 dark:text-foreground-secondary">{t('preview.useTemplateImage')}</span>
-                  {currentProject.template_image_path && (
-                    <img
-                      src={getImageUrl(currentProject.template_image_path, currentProject.updated_at)}
-                      alt="Template"
-                      className="w-16 h-10 object-cover rounded border border-gray-300 dark:border-border-primary"
-                    />
-                  )}
-                </label>
-              </div>
-            )}
-
-            {/* Desc中的图片 */}
-            {selectedPage?.description_content && (() => {
-              const descImageUrls = extractImageUrlsFromDescription(selectedPage.description_content);
-              return descImageUrls.length > 0 ? (
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-gray-700 dark:text-foreground-secondary">{t('preview.imagesInDescription')}:</label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {descImageUrls.map((url, idx) => (
-                      <div key={idx} className="relative group">
-                        <img
-                          src={url}
-                          alt={`Desc image ${idx + 1}`}
-                          className="w-full h-20 object-cover rounded border-2 border-gray-300 dark:border-border-primary cursor-pointer transition-all"
-                          style={{
-                            borderColor: selectedContextImages.descImageUrls.includes(url)
-                              ? 'var(--banana-yellow)'
-                              : 'var(--border-primary)',
-                          }}
-                          onClick={() => {
-                            setSelectedContextImages((prev) => {
-                              const isSelected = prev.descImageUrls.includes(url);
-                              return {
-                                ...prev,
-                                descImageUrls: isSelected
-                                  ? prev.descImageUrls.filter((u) => u !== url)
-                                  : [...prev.descImageUrls, url],
-                              };
-                            });
-                          }}
-                        />
-                        {selectedContextImages.descImageUrls.includes(url) && (
-                          <div className="absolute inset-0 bg-banana-500/20 border-2 border-banana-500 rounded flex items-center justify-center">
-                            <div className="w-6 h-6 bg-banana-500 rounded-full flex items-center justify-center">
-                              <span className="text-white text-xs font-bold">✓</span>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : null;
-            })()}
-
-            {/* 上传图片 */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-sm font-medium text-gray-700 dark:text-foreground-secondary">{t('preview.uploadImages')}:</label>
-                {projectId && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon={<ImagePlus size={16} />}
-                    onClick={() => setIsMaterialSelectorOpen(true)}
-                  >
-                    {t('preview.selectFromMaterials')}
-                  </Button>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {selectedContextImages.uploadedFiles.map((_, idx) => (
-                  <div key={idx} className="relative group">
-                    <img
-                      src={uploadedFileUrls.current[idx] || ''}
-                      alt={`Uploaded ${idx + 1}`}
-                      className="w-20 h-20 object-cover rounded border border-gray-300 dark:border-border-primary"
-                    />
-                    <button
-                      onClick={() => removeUploadedFile(idx)}
-                      className="no-min-touch-target absolute -top-2 -right-2 w-5 h-5 bg-red-500 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-                    >
-                      <X size={12} />
-                    </button>
-                  </div>
-                ))}
-                <label className="w-20 h-20 border-2 border-dashed border-gray-300 dark:border-border-primary rounded flex flex-col items-center justify-center cursor-pointer hover:border-banana-500 transition-colors">
-                  <Upload size={20} className="text-gray-400 mb-1" />
-                  <span className="text-xs text-gray-500 dark:text-foreground-tertiary">{t('preview.upload')}</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    className="hidden"
-                    onChange={handleFileUpload}
-                  />
-                </label>
-              </div>
-            </div>
-          </div>
-
-          {/* 编辑框 */}
-          <Textarea
-            label={t('preview.editPromptLabel')}
-            placeholder={t('preview.editPromptPlaceholder')}
-            value={editPrompt}
-            onChange={(e) => setEditPrompt(e.target.value)}
-            rows={4}
-          />
-          <div className="flex justify-between gap-3">
-            <Button 
-              variant="secondary" 
-              onClick={() => {
-                handleSaveOutlineAndDescription();
-                setIsEditModalOpen(false);
-              }}
-            >
-              {t('preview.saveOutlineOnly')}
-            </Button>
-            <div className="flex gap-3">
-              <Button variant="ghost" onClick={() => setIsEditModalOpen(false)}>
-                {t('common.cancel')}
-              </Button>
-              <Button
-                variant="primary"
-                onClick={handleSubmitEdit}
-                disabled={!editPrompt.trim() || !selectedPage?.generated_image_path}
-              >
-                {t('preview.generateImage')}
-              </Button>
-            </div>
-          </div>
-        </div>
-      </Modal>
+      <EditPageModal
+        edit={pageEdit}
+        projectId={projectId}
+        currentProject={currentProject}
+        selectedPage={selectedPage}
+        imageUrl={imageUrl}
+        aspectRatioStyle={aspectRatioStyle}
+        onOpenMaterialSelector={() => setIsMaterialSelectorOpen(true)}
+      />
       <ToastContainer />
       {ConfirmDialog}
       

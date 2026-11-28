@@ -38,12 +38,9 @@ from services.credit_service import (
 )
 from services.harness_generation_service import clear_harness_artifacts, enhance_project_context, ensure_page_visual_plans, is_harness_project
 from services.harness_skills import list_scenario_pack_ids, normalize_pack_id
-from services.task_manager import (
-    task_manager,
-    generate_descriptions_task,
-    generate_images_task,
-    process_ppt_renovation_task
-)
+from services.task_manager import task_manager
+from services.tasks.generation import generate_descriptions_task, generate_images_task
+from services.tasks.renovation import process_ppt_renovation_task
 from utils import (
     success_response, error_response, not_found, bad_request,
     parse_page_ids_from_body, get_filtered_pages, allowed_file
@@ -1718,7 +1715,7 @@ def create_ppt_renovation_project():
                 logger.warning(f"Could not normalize PDF aspect ratio ({pdf_page_width}x{pdf_page_height}): {e}, keeping default 16:9")
 
         # Create Page records with initial images
-        from services.task_manager import save_image_with_version
+        from services.tasks.common import save_image_with_version
         from PIL import Image as PILImage
 
         pages_list = []
