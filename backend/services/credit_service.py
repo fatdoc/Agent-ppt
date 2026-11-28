@@ -130,7 +130,6 @@ def pricing_rules() -> dict[str, Any]:
             'images': '100/page',
             'image_edit': '120/page',
             'material_image': '100/image',
-            'editable_export': '30 + 80/page',
             'ppt_to_ppt': '80 + 5/reference_page + 15/target_page',
         },
     }
@@ -161,8 +160,6 @@ def estimate_operation(
         amount = 120 * max(1, pages)
     elif operation == 'material_image':
         amount = 100 * max(1, pages or 1)
-    elif operation == 'editable_export':
-        amount = 30 + 80 * max(1, pages)
     elif operation == 'ppt_to_ppt':
         amount = 80 + 5 * max(1, refs) + 15 * max(1, targets)
     else:

@@ -21,7 +21,6 @@ def test_credit_estimates_match_initial_pricing():
     assert estimate_operation("outline", page_count=10).amount == 50
     assert estimate_operation("outline_and_descriptions", page_count=10).amount == 100
     assert estimate_operation("images", page_count=10).amount == 1000
-    assert estimate_operation("editable_export", page_count=10).amount == 830
     assert estimate_operation("ppt_to_ppt", reference_page_count=20, target_page_count=20).amount == 480
 
 

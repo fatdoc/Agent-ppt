@@ -1,3 +1,4 @@
+import { DEFAULT_DESCRIPTION_FIELDS, DEFAULT_IMAGE_FIELDS, isPrivateDescriptionField } from '@/config/descriptionFields';
 import React, { useEffect, useCallback, useState, useRef } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, FileText, Sparkles, Download, Upload, ChevronDown, Settings2, X, Plus, HelpCircle, ImageIcon } from 'lucide-react';
@@ -147,7 +148,7 @@ import { exportProjectToMarkdown, parseMarkdownPages } from '@/utils/projectUtil
 // };
 // const DetailLevelIcon: React.FC<{ level: string }> = ({ level }) => ( ... );
 
-const PRESET_EXTRA_FIELDS = new Set(['视觉元素', '视觉焦点', '排版布局', '演讲者备注']);
+const PRESET_EXTRA_FIELDS = new Set(DEFAULT_DESCRIPTION_FIELDS);
 
 // 可拖拽排序的额外字段胶囊
 const SortableFieldPill: React.FC<{
@@ -242,14 +243,14 @@ export const DetailEditor: React.FC = () => {
   } | null>(null);
   const [detailLevel, setDetailLevel] = useState<string>('default');
   const [generationMode, setGenerationMode] = useState<'streaming' | 'parallel'>('streaming');
-  const [extraFieldNames, setExtraFieldNames] = useState<string[]>(['视觉元素', '视觉焦点', '排版布局', '演讲者备注']);
-  const [imagePromptFields, setImagePromptFields] = useState<string[]>(['视觉元素', '视觉焦点', '排版布局']);
+  const [extraFieldNames, setExtraFieldNames] = useState<string[]>(DEFAULT_DESCRIPTION_FIELDS);
+  const [imagePromptFields, setImagePromptFields] = useState<string[]>(DEFAULT_IMAGE_FIELDS);
   // 可选字段池（localStorage 持久化，包含所有已知字段名）
   const [availableFields, setAvailableFields] = useState<string[]>(() => {
     try {
       const stored = localStorage.getItem('banana-available-extra-fields');
-      return stored ? JSON.parse(stored) : ['视觉元素', '视觉焦点', '排版布局', '演讲者备注'];
-    } catch { return ['视觉元素', '视觉焦点', '排版布局', '演讲者备注']; }
+      return stored ? JSON.parse(stored) : DEFAULT_DESCRIPTION_FIELDS;
+    } catch { return DEFAULT_DESCRIPTION_FIELDS; }
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
@@ -271,9 +272,9 @@ export const DetailEditor: React.FC = () => {
         const storedLevel = sessionStorage.getItem('banana-detail-level');
         if (storedLevel) setDetailLevel(storedLevel);
         setGenerationMode(s.description_generation_mode || 'streaming');
-        const activeFields = s.description_extra_fields || ['视觉元素', '视觉焦点', '排版布局', '演讲者备注'];
+        const activeFields = s.description_extra_fields || DEFAULT_DESCRIPTION_FIELDS;
         setExtraFieldNames(activeFields);
-        if (s.image_prompt_extra_fields) setImagePromptFields(s.image_prompt_extra_fields);
+        if (s.image_prompt_extra_fields) setImagePromptFields(s.image_prompt_extra_fields.filter(name => !isPrivateDescriptionField(name)));
         // 合并活跃字段到可选池
         setAvailableFields(prev => {
           const merged = [...new Set([...prev, ...activeFields])];
@@ -841,11 +842,11 @@ export const DetailEditor: React.FC = () => {
                                     ? extraFieldNames.filter(f => f !== name)
                                     : [...extraFieldNames, name];
                                   setExtraFieldNames(next);
-                                  saveSettingsDebounced({ description_extra_fields: next.length > 0 ? next : ['视觉元素', '视觉焦点', '排版布局', '演讲者备注'] });
+                                  saveSettingsDebounced({ description_extra_fields: next.length > 0 ? next : DEFAULT_DESCRIPTION_FIELDS });
                                 }}
-                                inImagePrompt={imagePromptFields.includes(name)}
+                                inImagePrompt={!isPrivateDescriptionField(name) && imagePromptFields.includes(name)}
                                 imagePromptTooltip={imagePromptFields.includes(name) ? t('detail.imagePromptOn') : t('detail.imagePromptOff')}
-                                onToggleImagePrompt={() => {
+                                onToggleImagePrompt={isPrivateDescriptionField(name) ? undefined : () => {
                                   const next = imagePromptFields.includes(name)
                                     ? imagePromptFields.filter(f => f !== name)
                                     : [...imagePromptFields, name];

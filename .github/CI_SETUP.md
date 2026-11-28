@@ -14,10 +14,10 @@
 ## 本地跑同样的检查
 
 ```bash
-npm run setup   # 首次：安装后端、前端、编辑器依赖
+npm run setup   # 首次：安装后端与前端依赖
 npm run lint
 npm run test
-npm run build   # 构建 PPTist 编辑器并做前端类型检查与打包
+npm run build   # 前端类型检查与打包
 ```
 
 ## 未纳入 CI 的部分

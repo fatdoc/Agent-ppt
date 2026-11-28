@@ -65,7 +65,6 @@ PDF, PPT / PPTX, DOC / DOCX, XLS / XLSX / CSV, TXT / Markdown and images. Parsin
 ### Export
 
 - PDF and PPTX export.
-- Editable PPTX export and an online editor based on PPTist.
 - Narrated video export.
 
 ## Tech stack
@@ -89,8 +88,6 @@ frontend/
   src/api/endpoints.ts      Frontend API wrappers
   src/store/                Project state
 
-editor-pptist/      PPTist online editor (pinned snapshot, AGPL)
-shared/             postMessage protocol shared by the frontend and the editor
 cli/                banana-cli command line tool
 scripts/            Build, validation and maintenance scripts
 uploads/            Local uploads and generated files, not committed
@@ -136,25 +133,15 @@ Run once from the repository root:
 npm run setup
 ```
 
-This installs the backend dependencies (`uv sync`), the frontend dependencies and the PPTist editor dependencies.
+This installs the backend dependencies (`uv sync`) and the frontend dependencies.
 
-### 3. Build the online editor
-
-The online editor (`editor-pptist/`) is loaded by the frontend as a same-origin build artifact. Before the first start, and after any change to `editor-pptist/` or `shared/`, run:
-
-```bash
-npm run build:editor
-```
-
-The output goes to `frontend/public/editor-app/`. Skipping this step only disables the online editor.
-
-### 4. Start the backend
+### 3. Start the backend
 
 Run the database migrations on first start and after pulling new migrations:
 
 ```bash
 cd backend
-uv run flask --app app db upgrade
+uv run alembic upgrade head
 ```
 
 Then start the server from the repository root:
@@ -165,7 +152,7 @@ npm run dev:backend
 
 The health check is at `http://localhost:<BACKEND_PORT>/health`.
 
-### 5. Start the frontend
+### 4. Start the frontend
 
 In another terminal, from the repository root:
 
@@ -185,7 +172,7 @@ Run from the repository root:
 npm run test:backend    # backend pytest
 npm run test:frontend   # frontend vitest
 npm run lint            # backend flake8 + frontend eslint
-npm run build           # build the editor, then type-check and bundle the frontend
+npm run build           # type-check and bundle the frontend
 ```
 
 CI is described in `.github/CI_SETUP.md`.

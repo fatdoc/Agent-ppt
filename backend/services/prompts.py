@@ -16,6 +16,7 @@ import re
 from typing import List, Dict, Optional, TYPE_CHECKING, Any
 
 from services.prompt_registry import prompt_registry
+from utils.description_fields import render_image_description
 
 if TYPE_CHECKING:
     from services.ai_service import ProjectContext
@@ -184,7 +185,14 @@ def _format_extra_field_instructions(extra_fields: list | None) -> str:
     """将额外字段列表格式化为 prompt 中的输出要求。"""
     if not extra_fields:
         return ''
-    parts = [f'{f}：[关于{f}的建议]' for f in extra_fields]
+    instructions = {
+        '信息层级': '简述主要内容与补充信息的关系。',
+        '视觉元素': '有明确需要时说明图形形式；不强制添加素材要求或限制。',
+        '视觉焦点': '指出观众首先应注意的已有内容，不新增上屏文案。',
+        '排版布局': '用一两句话说明信息排列与阅读顺序，细节交给视觉设计。',
+        '演讲者备注': '根据本页内容提供简短口头讲解提示，可含解释、举例和转场；不新增无依据的事实，不属于上屏文案，也不用于生图。',
+    }
+    parts = [f'{f}：[{instructions.get(f, f"关于{f}的建议")}]' for f in extra_fields]
     return '\n'.join([''] + parts)  # 前导换行
 
 
@@ -484,7 +492,10 @@ def get_descriptions_refinement_prompt(current_descriptions: List[Dict], user_re
         title = desc.get('title', '未命名')
         content = desc.get('description_content', '')
         if isinstance(content, dict):
-            content = content.get('text', '')
+            fields = content.get('extra_fields') or {}
+            content = content.get('text', '') + ''.join(
+                f'\n\n{name}：{value}' for name, value in fields.items()
+            )
 
         if content:
             has_any_description = True
@@ -523,6 +534,7 @@ def get_image_generation_prompt(page_desc: str, outline_text: str,
                                 aspect_ratio: str = "16:9",
                                 visual_guidance: dict = None) -> str:
     """生成图片生成 prompt"""
+    page_desc = render_image_description(page_desc)
     material_images_note = ""
     if has_material_images:
         material_images_note = (
@@ -578,8 +590,7 @@ def get_image_generation_prompt(page_desc: str, outline_text: str,
 def get_image_edit_prompt(edit_instruction: str, original_description: str = None) -> str:
     """生成图片编辑 prompt"""
     if original_description:
-        if "其他页面素材" in original_description:
-            original_description = original_description.split("其他页面素材")[0].strip()
+        original_description = render_image_description(original_description)
 
         prompt = prompt_registry.render(
             "image.edit_with_description",

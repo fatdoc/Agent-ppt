@@ -35,7 +35,6 @@ const storeI18n = {
       editImageFailed: '编辑图片失败',
       exportLinkFailed: '导出链接获取失败',
       exportFailed: '导出失败',
-      exportEditableFailed: '导出可编辑PPTX失败',
     }
   },
   en: {
@@ -67,7 +66,6 @@ const storeI18n = {
       editImageFailed: 'Failed to edit image',
       exportLinkFailed: 'Failed to get export link',
       exportFailed: 'Export failed',
-      exportEditableFailed: 'Failed to export editable PPTX',
     }
   }
 };
@@ -145,7 +143,6 @@ interface ProjectState {
   // 导出
   exportPPTX: (pageIds?: string[]) => Promise<void>;
   exportPDF: (pageIds?: string[]) => Promise<void>;
-  exportEditablePPTX: (filename?: string, pageIds?: string[]) => Promise<void>;
 }
 
 export const useProjectStore = create<ProjectState>((set, get) => {
@@ -573,24 +570,6 @@ const debouncedUpdatePage = debounce(
         // 检查任务状态
         if (task.status === 'COMPLETED') {
           devLog(`[轮询] Task ${taskId} 已完成，刷新项目数据`);
-          
-          // 如果是导出可编辑PPTX任务，检查是否有下载链接
-          if (task.task_type === 'EXPORT_EDITABLE_PPTX' && task.progress) {
-            const progress = typeof task.progress === 'string' 
-              ? JSON.parse(task.progress) 
-              : task.progress;
-            
-            const downloadUrl = progress?.download_url;
-            if (downloadUrl) {
-              devLog('[导出可编辑PPTX] 从任务响应中获取下载链接:', downloadUrl);
-              // 延迟一下，确保状态更新完成后再打开下载链接
-              setTimeout(() => {
-                window.open(downloadUrl, '_blank');
-              }, 500);
-            } else {
-              console.warn('[导出可编辑PPTX] 任务完成但没有下载链接');
-            }
-          }
           
           set({ 
             activeTaskId: null, 
@@ -1336,19 +1315,4 @@ const debouncedUpdatePage = debounce(
     }
   },
 
-  // 导出可编辑PPTX（异步任务）
-  exportEditablePPTX: async (filename?: string, pageIds?: string[]) => {
-    const { currentProject, startAsyncTask } = get();
-    if (!currentProject) return;
-
-    try {
-      devLog('[导出可编辑PPTX] 启动异步导出任务...');
-      // startAsyncTask 中的 pollTask 会在任务完成时自动处理下载
-      await startAsyncTask(() => api.exportEditablePPTX(projectIdOf(currentProject), filename, pageIds));
-      devLog('[导出可编辑PPTX] 异步任务完成');
-    } catch (error: any) {
-      console.error('[导出可编辑PPTX] 导出失败:', error);
-      set({ error: error.message || t('store.exportEditableFailed') });
-    }
-  },
 };});

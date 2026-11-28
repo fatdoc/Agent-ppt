@@ -26,7 +26,7 @@ const previewI18n = {
     preview: {
       title: "预览", pageCount: "共 {{count}} 页", export: "导出",
       exportPptx: "导出为 PPTX", exportPdf: "导出为 PDF",
-      exportEditablePptx: "旧版可编辑导出（仅下载）", exportImages: "导出为图片",
+      exportImages: "导出为图片",
       exportVideo: "导出为讲解视频",
       videoExportTitle: "讲解视频导出设置",
       videoExportSubtitle: "在最后一步统一配置旁白风格，适配路演、总结、发布会或学术报告等不同场景。",
@@ -55,17 +55,6 @@ const previewI18n = {
       videoIncludeNoImage: "包含未配图页面（生成占位帧）",
       videoStartExport: "开始导出",
       videoCancel: "取消",
-      editablePptxDialogTitle: "导出可编辑 PPTX",
-      editablePptxDialogSubtitle: "已完成的页面处理结果会自动保存；再次导出时复用，只补做失败或未完成的部分。页面图片或处理配置变化后会重新处理。",
-      editablePptxIconTransparent: "图标透明背景",
-      editablePptxIconTransparentDesc: "对识别为图标的图片调用本地 RMBG-2.0 模型抠出透明背景，避免原 PPT 底色与新底色冲突。",
-      editablePptxModelHint: "首次启用会下载约 512MB 模型到 ~/.cache/banana-slides/models/，CPU 推理对内存要求较高，建议机器有 ≥ 16GB 可用内存。",
-      editablePptxRangeLabel: "导出范围",
-      editablePptxRangeAll: "全部 {{count}} 页",
-      editablePptxRangePages: "第 {{pages}} 页（共 {{count}} 页）",
-      editablePptxRangeTip: "如果只想导出特定页面，请在左侧侧栏上方点「多选」勾选要导出的页面后再点击「导出」。",
-      editablePptxStartExport: "开始导出",
-      editablePptxCancel: "取消",
       exportSelectedPages: "将导出选中的 {{count}} 页",
       regenerate: "重新生成", regenerating: "生成中...",
       editMode: "编辑模式", viewMode: "查看模式", page: "第 {{num}} 页",
@@ -104,8 +93,8 @@ const previewI18n = {
         exportSuccess: "导出成功", exportFailed: "导出失败",
         regenerateSuccess: "重新生成完成", regenerateFailed: "重新生成失败",
         loadingProject: "加载项目中...", processing: "处理中...",
-        generatingBackgrounds: "正在生成干净背景...", creatingPdf: "正在创建PDF...",
-        parsingContent: "正在解析内容...", creatingPptx: "正在创建可编辑PPTX...", complete: "完成！"
+        creatingPdf: "正在创建PDF...",
+        complete: "完成！"
       }
     },
     outline: {
@@ -132,7 +121,7 @@ const previewI18n = {
     preview: {
       title: "Preview", pageCount: "{{count}} pages", export: "Export",
       exportPptx: "Export as PPTX", exportPdf: "Export as PDF",
-      exportEditablePptx: "Legacy editable export (download only)", exportImages: "Export as Images",
+      exportImages: "Export as Images",
       exportVideo: "Export as Narration Video",
       videoExportTitle: "Narration Video Export Settings",
       videoExportSubtitle: "Tune the narration strategy in the final export step for demos, annual recaps, launches, or academic talks.",
@@ -161,17 +150,6 @@ const previewI18n = {
       videoIncludeNoImage: "Include pages without images (placeholder frames)",
       videoStartExport: "Start Export",
       videoCancel: "Cancel",
-      editablePptxDialogTitle: "Export Editable PPTX",
-      editablePptxDialogSubtitle: "Completed page results are saved automatically. Export again to reuse them and retry unfinished work. Changed images or processing settings are processed again.",
-      editablePptxIconTransparent: "Icon Transparent Background",
-      editablePptxIconTransparentDesc: "Run images classified as icons through the local RMBG-2.0 model to produce transparent-background PNGs, avoiding background color clashes.",
-      editablePptxModelHint: "First use downloads a ~512MB model to ~/.cache/banana-slides/models/. CPU inference is memory-intensive; recommended: ≥16GB free memory.",
-      editablePptxRangeLabel: "Export range",
-      editablePptxRangeAll: "All {{count}} pages",
-      editablePptxRangePages: "Pages {{pages}} ({{count}} total)",
-      editablePptxRangeTip: "To export specific pages only, click \"Multi-select\" at the top of the left sidebar and check the pages first.",
-      editablePptxStartExport: "Start Export",
-      editablePptxCancel: "Cancel",
       exportSelectedPages: "Will export {{count}} selected page(s)",
       regenerate: "Regenerate", regenerating: "Generating...",
       editMode: "Edit Mode", viewMode: "View Mode", page: "Page {{num}}",
@@ -210,8 +188,8 @@ const previewI18n = {
         exportSuccess: "Export successful", exportFailed: "Export failed",
         regenerateSuccess: "Regeneration complete", regenerateFailed: "Failed to regenerate",
         loadingProject: "Loading project...", processing: "Processing...",
-        generatingBackgrounds: "Generating clean backgrounds...", creatingPdf: "Creating PDF...",
-        parsingContent: "Parsing content...", creatingPptx: "Creating editable PPTX...", complete: "Complete!"
+        creatingPdf: "Creating PDF...",
+        complete: "Complete!"
       }
     },
     outline: {
@@ -240,7 +218,6 @@ import {
   Check,
   FileText,
   Loader2,
-  Info,
 } from 'lucide-react';
 import { Button, Loading, Modal, Textarea, useToast, useConfirm, MaterialSelector, ProjectSettingsModal, ExportTasksPanel, TextStyleSelector, CreditEstimateBadge } from '@/components/shared';
 import { MaterialGeneratorModal } from '@/components/shared/MaterialGeneratorModal';
@@ -249,12 +226,11 @@ import { listUserTemplates, type UserTemplate } from '@/api/endpoints';
 import { materialUrlToFile } from '@/components/shared/MaterialSelector';
 import type { Material } from '@/api/endpoints';
 import { SlideCard } from '@/components/preview/SlideCard';
-import { EditableGeneration } from '@/components/preview/EditableGeneration';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useExportTasksStore, type ExportTaskType } from '@/store/useExportTasksStore';
 import { getImageUrl } from '@/api/client';
-import { getPageImageVersions, setCurrentImageVersion, updateProject, uploadTemplate, exportPPTX as apiExportPPTX, exportPDF as apiExportPDF, exportImages as apiExportImages, exportEditablePPTX as apiExportEditablePPTX, exportVideo as apiExportVideo, getSettings, getElevenLabsVoices } from '@/api/endpoints';
-import type { ImageVersion, DescriptionContent, ExportExtractorMethod, ExportInpaintMethod, Page, NarrationConfig } from '@/types';
+import { getPageImageVersions, setCurrentImageVersion, updateProject, uploadTemplate, exportPPTX as apiExportPPTX, exportPDF as apiExportPDF, exportImages as apiExportImages, exportVideo as apiExportVideo, getSettings, getElevenLabsVoices } from '@/api/endpoints';
+import type { ImageVersion, DescriptionContent, Page, NarrationConfig } from '@/types';
 import { normalizeErrorMessage } from '@/utils';
 
 const VIDEO_VOICE_OPTIONS = [
@@ -346,8 +322,6 @@ export const SlidePreview: React.FC = () => {
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [showExportTasksPanel, setShowExportTasksPanel] = useState(false);
   const [showVideoExportDialog, setShowVideoExportDialog] = useState(false);
-  const [showEditablePptxDialog, setShowEditablePptxDialog] = useState(false);
-  const [editablePptxDialogIconTransparent, setEditablePptxDialogIconTransparent] = useState(true);
   const [videoEnableKenBurns, setVideoEnableKenBurns] = useState(false);
   const [videoIncludeNoImage, setVideoIncludeNoImage] = useState(false);
   const [videoVoice, setVideoVoice] = useState('zh-CN-XiaoxiaoNeural');
@@ -400,17 +374,8 @@ export const SlidePreview: React.FC = () => {
   const [userTemplates, setUserTemplates] = useState<UserTemplate[]>([]);
   const [isMaterialSelectorOpen, setIsMaterialSelectorOpen] = useState(false);
   // 导出设置
-  const [exportExtractorMethod, setExportExtractorMethod] = useState<ExportExtractorMethod>(
-    (currentProject?.export_extractor_method as ExportExtractorMethod) || 'hybrid'
-  );
-  const [exportInpaintMethod, setExportInpaintMethod] = useState<ExportInpaintMethod>(
-    (currentProject?.export_inpaint_method as ExportInpaintMethod) || 'hybrid'
-  );
   const [exportAllowPartial, setExportAllowPartial] = useState<boolean>(
     currentProject?.export_allow_partial || false
-  );
-  const [enableIconSubjectExtraction, setEnableIconSubjectExtraction] = useState<boolean>(
-    currentProject?.enable_icon_subject_extraction ?? true
   );
   const [isSavingExportSettings, setIsSavingExportSettings] = useState(false);
   // 画面比例
@@ -519,12 +484,8 @@ export const SlidePreview: React.FC = () => {
         // 新项目，初始化额外要求和风格描述
         setExtraRequirements(currentProject.extra_requirements || '');
         setTemplateStyle(currentProject.template_style || '');
-        // 初始化导出设置
-        setExportExtractorMethod((currentProject.export_extractor_method as ExportExtractorMethod) || 'hybrid');
-        setExportInpaintMethod((currentProject.export_inpaint_method as ExportInpaintMethod) || 'hybrid');
-        setExportAllowPartial(currentProject.export_allow_partial || false);
-        setEnableIconSubjectExtraction(currentProject.enable_icon_subject_extraction ?? true);
         setAspectRatio(currentProject.image_aspect_ratio || '16:9');
+        setExportAllowPartial(currentProject.export_allow_partial || false);
         lastProjectId.current = currentProject.id || null;
         isEditingRequirements.current = false;
         isEditingTemplateStyle.current = false;
@@ -538,14 +499,11 @@ export const SlidePreview: React.FC = () => {
         }
         // 非文本输入的设置项，始终从服务器同步
         setAspectRatio(currentProject.image_aspect_ratio || '16:9');
-        setExportExtractorMethod((currentProject.export_extractor_method as ExportExtractorMethod) || 'hybrid');
-        setExportInpaintMethod((currentProject.export_inpaint_method as ExportInpaintMethod) || 'hybrid');
         setExportAllowPartial(currentProject.export_allow_partial || false);
-        setEnableIconSubjectExtraction(currentProject.enable_icon_subject_extraction ?? true);
       }
       // 如果用户正在编辑，则不更新本地状态
     }
-  }, [currentProject?.id, currentProject?.extra_requirements, currentProject?.template_style, currentProject?.image_aspect_ratio, currentProject?.export_extractor_method, currentProject?.export_inpaint_method, currentProject?.export_allow_partial, currentProject?.enable_icon_subject_extraction]);
+  }, [currentProject?.id, currentProject?.extra_requirements, currentProject?.template_style, currentProject?.image_aspect_ratio, currentProject?.export_allow_partial]);
 
   // 加载当前页面的历史版本
   useEffect(() => {
@@ -1135,7 +1093,7 @@ export const SlidePreview: React.FC = () => {
     return Array.from(selectedPageIds);
   };
 
-  const handleExport = async (type: 'pptx' | 'pdf' | 'editable-pptx' | 'images' | 'video') => {
+  const handleExport = async (type: 'pptx' | 'pdf' | 'images' | 'video') => {
     setShowExportMenu(false);
     if (!projectId) return;
 
@@ -1161,36 +1119,6 @@ export const SlidePreview: React.FC = () => {
             pageIds: exportPageIds,
           });
           window.open(downloadUrl, '_blank');
-        }
-      } else if (type === 'editable-pptx') {
-        // Async export - create processing task and start polling
-        addTask({
-          id: exportTaskId,
-          taskId: '', // Will be updated below
-          projectId,
-          type: 'editable-pptx',
-          status: 'PROCESSING',
-          pageIds: exportPageIds,
-        });
-        
-        show({ message: t('slidePreview.exportStarted'), type: 'success' });
-        
-        const response = await apiExportEditablePPTX(projectId, undefined, exportPageIds);
-        const taskId = response.data?.task_id;
-        
-        if (taskId) {
-          // Update task with real taskId
-          addTask({
-            id: exportTaskId,
-            taskId,
-            projectId,
-            type: 'editable-pptx',
-            status: 'PROCESSING',
-            pageIds: exportPageIds,
-          });
-          
-          // Start polling in background (non-blocking)
-          pollExportTask(exportTaskId, projectId, taskId);
         }
       } else if (type === 'video') {
         // Async export - create processing task and start polling
@@ -1314,18 +1242,13 @@ export const SlidePreview: React.FC = () => {
     }
   }, [currentProject, projectId, templateStyle, syncProject, show]);
 
+
   const handleSaveExportSettings = useCallback(async () => {
     if (!currentProject || !projectId) return;
 
     setIsSavingExportSettings(true);
     try {
-      await updateProject(projectId, {
-        export_extractor_method: exportExtractorMethod,
-        export_inpaint_method: exportInpaintMethod,
-        export_allow_partial: exportAllowPartial,
-        enable_icon_subject_extraction: enableIconSubjectExtraction
-      });
-      // 更新本地项目状态
+      await updateProject(projectId, { export_allow_partial: exportAllowPartial });
       await syncProject(projectId);
       show({ message: t('slidePreview.exportSettingsSaved'), type: 'success' });
     } catch (error: any) {
@@ -1336,7 +1259,7 @@ export const SlidePreview: React.FC = () => {
     } finally {
       setIsSavingExportSettings(false);
     }
-  }, [currentProject, projectId, exportExtractorMethod, exportInpaintMethod, exportAllowPartial, enableIconSubjectExtraction, syncProject, show, t]);
+  }, [currentProject, projectId, exportAllowPartial, syncProject, show, t]);
 
   const handleSaveAspectRatio = useCallback(async () => {
     if (!currentProject || !projectId) return;
@@ -1414,10 +1337,7 @@ export const SlidePreview: React.FC = () => {
       if (progressData.current_step) {
         // 使用后端提供的当前步骤信息
         const stepMap: Record<string, string> = {
-          'Generating clean backgrounds': t('preview.messages.generatingBackgrounds'),
           'Creating PDF': t('preview.messages.creatingPdf'),
-          'Parsing with MinerU': t('preview.messages.parsingContent'),
-          'Creating editable PPTX': t('preview.messages.creatingPptx'),
           'Complete': t('preview.messages.complete')
         };
         loadingMessage = stepMap[progressData.current_step] || progressData.current_step;
@@ -1540,7 +1460,6 @@ export const SlidePreview: React.FC = () => {
               <span className="hidden lg:inline">{t('preview.refresh')}</span>
             </Button>
           
-          {projectId && <EditableGeneration projectId={projectId} allImagesReady={currentProject.pages.length > 0 && hasAllImages} />}
           {/* 导出任务按钮 — 始终显示，面板内部决定是否有内容 */}
           <div className="relative z-[90]">
               <Button
@@ -1611,22 +1530,6 @@ export const SlidePreview: React.FC = () => {
                   className="w-full px-4 py-2 text-left hover:bg-gray-50 dark:hover:bg-background-hover transition-colors text-sm disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {t('preview.exportPptx')}
-                </button>
-                <button
-                  onClick={() => {
-                    setShowExportMenu(false);
-                    setEditablePptxDialogIconTransparent(currentProject?.enable_icon_subject_extraction ?? true);
-                    setShowEditablePptxDialog(true);
-                  }}
-                  disabled={!canExportImages}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-2 text-left hover:bg-gray-50 dark:hover:bg-background-hover transition-colors text-sm disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  <span>{t('preview.exportEditablePptx')}</span>
-                  <CreditEstimateBadge
-                    operation="editable_export"
-                    pageCount={isMultiSelectMode && selectedPageIds.size > 0 ? selectedPageIds.size : pagesWithImages.length}
-                    className="shrink-0"
-                  />
                 </button>
                 <button
                   onClick={() => handleExport('pdf')}
@@ -1934,82 +1837,6 @@ export const SlidePreview: React.FC = () => {
                 className="px-4 py-2 text-sm bg-banana-500 text-white rounded-lg hover:bg-banana-600 transition-colors"
               >
                 {t('preview.videoStartExport')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {showEditablePptxDialog && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setShowEditablePptxDialog(false)}>
-          <div className="bg-white dark:bg-background-secondary rounded-2xl p-6 w-full max-w-md mx-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-lg font-semibold">{t('preview.editablePptxDialogTitle')}</h3>
-            <p className="text-sm text-gray-500 dark:text-foreground-tertiary mt-1 mb-5">{t('preview.editablePptxDialogSubtitle')}</p>
-            <label className="flex items-start gap-3 cursor-pointer p-3 rounded-lg hover:bg-gray-50 dark:hover:bg-background-hover">
-              <input
-                type="checkbox"
-                checked={editablePptxDialogIconTransparent}
-                onChange={(e) => setEditablePptxDialogIconTransparent(e.target.checked)}
-                className="w-4 h-4 mt-0.5 rounded border-gray-300 text-banana-500 focus:ring-banana-500"
-              />
-              <div className="flex-1">
-                <div className="text-sm font-medium">{t('preview.editablePptxIconTransparent')}</div>
-                <div className="text-xs text-gray-500 dark:text-foreground-tertiary mt-1">{t('preview.editablePptxIconTransparentDesc')}</div>
-                {editablePptxDialogIconTransparent && (
-                  <div className="text-xs text-amber-600 dark:text-amber-400 mt-2 leading-relaxed">
-                    {t('preview.editablePptxModelHint')}
-                  </div>
-                )}
-              </div>
-            </label>
-            {(() => {
-              const totalPages = currentProject?.pages?.length ?? 0;
-              const isPartial = isMultiSelectMode && selectedPageIds.size > 0;
-              const selectedNumbers = isPartial && currentProject
-                ? currentProject.pages
-                    .map((p, i) => ({ id: p.id, num: i + 1 }))
-                    .filter(({ id }) => id && selectedPageIds.has(id))
-                    .map(({ num }) => num)
-                : [];
-              const rangeText = isPartial
-                ? t('preview.editablePptxRangePages', { pages: selectedNumbers.join(', '), count: selectedNumbers.length })
-                : t('preview.editablePptxRangeAll', { count: totalPages });
-              return (
-                <div className="mt-3 px-3 py-2.5 rounded-lg bg-gray-50 dark:bg-background-tertiary flex items-start gap-2">
-                  <div className="flex-1 min-w-0">
-                    <div className="text-xs font-medium text-gray-500 dark:text-foreground-tertiary">{t('preview.editablePptxRangeLabel')}</div>
-                    <div className="text-sm mt-0.5 break-words">{rangeText}</div>
-                  </div>
-                  <span className="flex-shrink-0 text-gray-400 dark:text-foreground-tertiary cursor-help" title={t('preview.editablePptxRangeTip')}>
-                    <Info size={16} />
-                  </span>
-                </div>
-              );
-            })()}
-            <div className="flex justify-end gap-3 mt-6">
-              <button
-                onClick={() => setShowEditablePptxDialog(false)}
-                className="px-4 py-2 text-sm text-gray-600 dark:text-foreground-tertiary hover:bg-gray-100 dark:hover:bg-background-hover rounded-lg transition-colors"
-              >
-                {t('preview.editablePptxCancel')}
-              </button>
-              <button
-                onClick={async () => {
-                  setShowEditablePptxDialog(false);
-                  if (projectId && (currentProject?.enable_icon_subject_extraction ?? true) !== editablePptxDialogIconTransparent) {
-                    try {
-                      await updateProject(projectId, { enable_icon_subject_extraction: editablePptxDialogIconTransparent });
-                      await syncProject(projectId);
-                    } catch (error: any) {
-                      show({ message: t('slidePreview.saveFailed', { error: error?.message || t('slidePreview.unknownError') }), type: 'error' });
-                      return;
-                    }
-                  }
-                  handleExport('editable-pptx');
-                }}
-                className="px-4 py-2 text-sm bg-banana-500 text-white rounded-lg hover:bg-banana-600 transition-colors"
-              >
-                {t('preview.editablePptxStartExport')}
               </button>
             </div>
           </div>
@@ -2770,14 +2597,8 @@ export const SlidePreview: React.FC = () => {
             isSavingRequirements={isSavingRequirements}
             isSavingTemplateStyle={isSavingTemplateStyle}
             // 导出设置
-            exportExtractorMethod={exportExtractorMethod}
-            exportInpaintMethod={exportInpaintMethod}
             exportAllowPartial={exportAllowPartial}
-            enableIconSubjectExtraction={enableIconSubjectExtraction}
-            onExportExtractorMethodChange={setExportExtractorMethod}
-            onExportInpaintMethodChange={setExportInpaintMethod}
             onExportAllowPartialChange={setExportAllowPartial}
-            onEnableIconSubjectExtractionChange={setEnableIconSubjectExtraction}
             onSaveExportSettings={handleSaveExportSettings}
             isSavingExportSettings={isSavingExportSettings}
             // 画面比例

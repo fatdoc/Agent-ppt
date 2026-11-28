@@ -98,7 +98,6 @@ Agent 模式是当前项目最重要的工作流。它通过 `/api/agent-mode` �
 
 - 导出 PDF。
 - 导出 PPTX。
-- 可编辑 PPTX 导出相关能力。
 - 讲解视频导出相关能力。
 
 ## 技术栈
@@ -138,8 +137,6 @@ frontend/
   src/api/endpoints.ts           前端 API 封装
   src/store/                     项目状态管理
 
-editor-pptist/                   PPTist 在线编辑器（固定快照，AGPL）
-shared/                          前端与编辑器共用的 postMessage 协议
 cli/                             banana-cli 命令行工具
 scripts/                         构建、校验与运维脚本
 
@@ -210,25 +207,15 @@ MINERU_LOCAL_API_BASE=http://127.0.0.1:7860
 npm run setup
 ```
 
-它会依次安装后端依赖（`uv sync`）、前端依赖和 PPTist 编辑器依赖。
+它会依次安装后端依赖（`uv sync`）和前端依赖。
 
-### 3. 构建在线编辑器
-
-在线编辑器（`editor-pptist/`）以构建产物的形式由前端同源加载。首次启动前，以及每次修改 `editor-pptist/` 或 `shared/` 之后，执行：
-
-```bash
-npm run build:editor
-```
-
-产物会输出到 `frontend/public/editor-app/`。不构建不影响其他功能，只是无法打开在线编辑器。
-
-### 4. 启动后端
+### 3. 启动后端
 
 首次启动或拉取新迁移后，先执行数据库迁移：
 
 ```bash
 cd backend
-uv run flask --app app db upgrade
+uv run alembic upgrade head
 ```
 
 然后在项目根目录启动服务：
@@ -239,7 +226,7 @@ npm run dev:backend
 
 健康检查地址是 `http://localhost:<BACKEND_PORT>/health`。
 
-### 5. 启动前端
+### 4. 启动前端
 
 新开一个终端，在项目根目录执行：
 
@@ -309,7 +296,7 @@ Projects：
 npm run test:backend    # 后端 pytest
 npm run test:frontend   # 前端 vitest
 npm run lint            # 后端 flake8 + 前端 eslint
-npm run build           # 构建编辑器，并做前端类型检查与打包
+npm run build           # 前端类型检查与打包
 ```
 
 CI 说明见 `.github/CI_SETUP.md`。

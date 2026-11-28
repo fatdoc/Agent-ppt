@@ -69,7 +69,7 @@ class Config:
 
     # Image-caption calls process full slide screenshots and can be much heavier
     # than ordinary text requests. Keep their retry/concurrency controls
-    # separate so editable-PPTX export cannot flood one upstream provider.
+    # separate so caption-heavy tasks cannot flood one upstream provider.
     CAPTION_REQUEST_TIMEOUT = float(os.getenv('CAPTION_REQUEST_TIMEOUT', '180.0'))
     CAPTION_REQUEST_MAX_RETRIES = int(os.getenv('CAPTION_REQUEST_MAX_RETRIES', '2'))
     TEXT_STYLE_MAX_WORKERS = int(os.getenv('TEXT_STYLE_MAX_WORKERS', '3'))

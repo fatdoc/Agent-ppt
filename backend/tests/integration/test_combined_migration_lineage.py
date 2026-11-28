@@ -10,6 +10,7 @@ from models import AgentRun, CreditLedger, Task
 
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
+HEAD_REVISION = '033_credit_redeem_codes'
 
 
 def _config(database_url: str) -> Config:
@@ -30,7 +31,7 @@ def test_combined_lineage_has_one_head(monkeypatch, tmp_path):
     database_url = f'sqlite:///{tmp_path / "graph.db"}'
     monkeypatch.setenv('DATABASE_URL', database_url)
     heads = ScriptDirectory.from_config(_config(database_url)).get_heads()
-    assert heads == ['031_pptist_editor_documents']
+    assert heads == [HEAD_REVISION]
 
 
 def test_legacy_reference_fields_are_not_exposed_in_api_payloads():
@@ -54,7 +55,7 @@ def test_empty_database_upgrades_to_combined_head(monkeypatch, tmp_path):
     inspector = inspect(engine)
 
     with engine.connect() as connection:
-        assert connection.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == '031_pptist_editor_documents'
+        assert connection.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == HEAD_REVISION
         assert connection.execute(text('PRAGMA foreign_key_check')).fetchall() == []
         admin = connection.execute(text(
             "SELECT password_hash, password_reset_required FROM users WHERE username = 'admin'"
@@ -68,7 +69,8 @@ def test_empty_database_upgrades_to_combined_head(monkeypatch, tmp_path):
             and not bool(admin.password_reset_required)
         )
 
-    assert 'project_template_assets' in inspector.get_table_names()
+    assert 'project_template_assets' not in inspector.get_table_names()
+    assert 'editor_documents' not in inspector.get_table_names()
     assert 'file_artifacts' in inspector.get_table_names()
     assert 'auth_version' in {column['name'] for column in inspector.get_columns('users')}
     assert 'settled_at' in {column['name'] for column in inspector.get_columns('credit_ledger')}
@@ -90,7 +92,7 @@ def test_local_027_and_upstream_784_each_converge_to_head(monkeypatch, tmp_path)
         command.upgrade(_config(database_url), 'head')
         engine = create_engine(database_url)
         with engine.connect() as connection:
-            assert connection.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == '031_pptist_editor_documents'
+            assert connection.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == HEAD_REVISION
             assert connection.execute(text('PRAGMA foreign_key_check')).fetchall() == []
 
 

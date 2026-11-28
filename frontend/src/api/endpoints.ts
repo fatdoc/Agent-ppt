@@ -1,5 +1,5 @@
 import { apiClient, getAuthHeaders } from './client';
-import type { Project, Task, ApiResponse, CreateProjectRequest, Page, CreditEstimate, GenerationMode, HarnessTemplate, Material } from '@/types';
+import type { Project, Task, ApiResponse, CreateProjectRequest, Page, CreditAccount, CreditEstimate, CreditLedgerEntry, GenerationMode, HarnessTemplate, Material } from '@/types';
 import type { Settings } from '../types/index';
 
 export type { Material } from '@/types';
@@ -153,6 +153,60 @@ export const estimateCredits = async (data: {
   text?: string;
 }): Promise<ApiResponse<{ estimate: CreditEstimate }>> => {
   const response = await apiClient.post<ApiResponse<{ estimate: CreditEstimate }>>('/api/credits/estimate', data);
+  return response.data;
+};
+
+export const getMyCredits = async (): Promise<ApiResponse<{
+  account: CreditAccount;
+  recent_entries: CreditLedgerEntry[];
+}>> => {
+  const response = await apiClient.get<ApiResponse<{
+    account: CreditAccount;
+    recent_entries: CreditLedgerEntry[];
+  }>>('/api/credits/me');
+  return response.data;
+};
+
+export interface RedeemCodeRecord {
+  id: string;
+  code: string;
+  amount: number;
+  max_uses: number;
+  used_count: number;
+  disabled: boolean;
+  status: 'active' | 'used_up' | 'expired' | 'disabled';
+  note?: string | null;
+  expires_at?: string | null;
+  created_at?: string | null;
+}
+
+/** 使用兑换码充值积分 */
+export const redeemCreditCode = async (code: string): Promise<ApiResponse<{ amount: number; account: CreditAccount }>> => {
+  const response = await apiClient.post<ApiResponse<{ amount: number; account: CreditAccount }>>('/api/credits/redeem', { code });
+  return response.data;
+};
+
+/** 管理员：列出兑换码 */
+export const listRedeemCodes = async (): Promise<ApiResponse<{ codes: RedeemCodeRecord[] }>> => {
+  const response = await apiClient.get<ApiResponse<{ codes: RedeemCodeRecord[] }>>('/api/credits/redeem-codes');
+  return response.data;
+};
+
+/** 管理员：批量生成兑换码 */
+export const createRedeemCodes = async (data: {
+  amount: number;
+  count?: number;
+  max_uses?: number;
+  expires_in_days?: number;
+  note?: string;
+}): Promise<ApiResponse<{ codes: RedeemCodeRecord[] }>> => {
+  const response = await apiClient.post<ApiResponse<{ codes: RedeemCodeRecord[] }>>('/api/credits/redeem-codes', data);
+  return response.data;
+};
+
+/** 管理员：停用兑换码 */
+export const disableRedeemCode = async (codeId: string): Promise<ApiResponse<{ code: RedeemCodeRecord }>> => {
+  const response = await apiClient.post<ApiResponse<{ code: RedeemCodeRecord }>>(`/api/credits/redeem-codes/${codeId}/disable`);
   return response.data;
 };
 
@@ -856,26 +910,6 @@ export const exportImages = async (
   const response = await apiClient.get<
     ApiResponse<{ download_url: string; download_url_absolute?: string }>
   >(url);
-  return response.data;
-};
-
-/**
- * 导出为可编辑PPTX（异步任务）
- * @param projectId 项目ID
- * @param filename 可选的文件名
- * @param pageIds 可选的页面ID列表，如果不提供则导出所有页面
- */
-export const exportEditablePPTX = async (
-  projectId: string,
-  filename?: string,
-  pageIds?: string[]
-): Promise<ApiResponse<{ task_id: string; credit_estimate?: CreditEstimate }>> => {
-  const response = await apiClient.post<
-    ApiResponse<{ task_id: string; credit_estimate?: CreditEstimate }>
-  >(`/api/projects/${projectId}/export/editable-pptx`, {
-    filename,
-    page_ids: pageIds
-  });
   return response.data;
 };
 

@@ -7,6 +7,7 @@ import re
 from typing import Any
 
 from models import Page, db
+from utils.description_fields import normalize_description
 from services.harness_generation_service import clear_harness_artifacts, enhance_project_context, ensure_page_visual_plans
 
 
@@ -192,7 +193,7 @@ class InputGenerationService:
             desc = {"text": text}
             if isinstance(extra_fields, dict) and extra_fields:
                 desc["extra_fields"] = extra_fields
-            normalized.append(desc)
+            normalized.append(normalize_description(desc))
 
         return normalized
 

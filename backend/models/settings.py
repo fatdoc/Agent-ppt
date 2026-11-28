@@ -3,6 +3,7 @@ import json
 from datetime import datetime, timezone
 from flask import g, has_request_context
 from . import db
+from utils.description_fields import DEFAULT_DESCRIPTION_FIELDS, DESIGN_FIELDS, PRIVATE_FIELDS, canonical_field
 
 
 class Settings(db.Model):
@@ -25,7 +26,6 @@ class Settings(db.Model):
     text_model = db.Column(db.String(100), nullable=True)  # 文本大模型名称（覆盖 Config.TEXT_MODEL）
     image_model = db.Column(db.String(100), nullable=True)  # 图片大模型名称（覆盖 Config.IMAGE_MODEL）
     mineru_provider = db.Column(db.String(20), nullable=True)  # MinerU 提供方式：cloud/local（NULL=use .env）
-    enable_image_quality_control = db.Column(db.Boolean, nullable=False, default=False, server_default='0')
     mineru_api_base = db.Column(db.String(255), nullable=True)  # MinerU 服务地址（覆盖 Config.MINERU_API_BASE）
     mineru_token = db.Column(db.String(500), nullable=True)  # MinerU API Token（覆盖 Config.MINERU_TOKEN）
     image_caption_model = db.Column(db.String(100), nullable=True)  # 图片识别模型（覆盖 Config.IMAGE_CAPTION_MODEL）
@@ -85,8 +85,8 @@ class Settings(db.Model):
         v = getattr(self, attr)
         return v if v is not None else defaults.get(attr)
 
-    DEFAULT_EXTRA_FIELDS = ['视觉元素', '视觉焦点', '排版布局', '演讲者备注']
-    DEFAULT_IMAGE_PROMPT_FIELDS = ['视觉元素', '视觉焦点', '排版布局']  # 演讲者备注默认不传入图片生成
+    DEFAULT_EXTRA_FIELDS = list(DEFAULT_DESCRIPTION_FIELDS)
+    DEFAULT_IMAGE_PROMPT_FIELDS = list(DESIGN_FIELDS)
 
     def get_description_extra_fields(self):
         """Return parsed extra fields list."""
@@ -105,7 +105,8 @@ class Settings(db.Model):
             try:
                 fields = json.loads(self.image_prompt_extra_fields)
                 if isinstance(fields, list):
-                    return fields
+                    return [canonical_field(f) for f in fields
+                            if isinstance(f, str) and canonical_field(f) not in PRIVATE_FIELDS]
             except (json.JSONDecodeError, TypeError):
                 pass
         return list(self.DEFAULT_IMAGE_PROMPT_FIELDS)

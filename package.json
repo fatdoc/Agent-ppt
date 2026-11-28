@@ -4,11 +4,10 @@
   "description": "AI-powered PPT generation application",
   "private": true,
   "scripts": {
-    "setup": "uv sync --extra test && npm --prefix frontend ci && npm --prefix editor-pptist ci --ignore-scripts",
+    "setup": "uv sync --extra test && npm --prefix frontend ci",
     "dev:backend": "cd backend && uv run python app.py",
     "dev:frontend": "npm --prefix frontend run dev",
-    "build:editor": "node scripts/build_pptist_editor.mjs",
-    "build": "npm run build:editor && npm --prefix frontend run build:check",
+    "build": "npm --prefix frontend run build:check",
     "test": "npm run test:backend && npm run test:frontend",
     "test:backend": "uv run --extra test pytest backend/tests",
     "test:frontend": "npm --prefix frontend run test:run",

@@ -13,9 +13,10 @@ import { useTheme } from '@/hooks/useTheme';
 import { useImagePaste, buildMaterialsMarkdown } from '@/hooks/useImagePaste';
 import type { GenerationMode, HarnessTemplate, Material } from '@/types';
 import { useT } from '@/hooks/useT';
+import { pptExamples } from '@/config/pptExamples';
 import { ASPECT_RATIO_OPTIONS } from '@/config/aspectRatio';
 
-type CreationType = 'agent' | 'no_think' | 'idea' | 'outline' | 'description' | 'ppt_to_ppt' | 'ppt_renovation';
+type CreationType = 'agent' | 'no_think' | 'outline' | 'ppt_to_ppt' | 'ppt_renovation';
 type VisibleCreationType = 'agent' | 'no_think' | 'outline' | 'ppt_to_ppt' | 'ppt_renovation';
 type RenovationStyleSource = 'original' | 'template';
 type PptToPptStyleSource = 'original' | 'template';
@@ -78,8 +79,8 @@ const homeI18n = {
       },
       content: {
         descriptionLabel: '逐页描述（选填）',
-        descriptionPlaceholder: '如果你已经有每页内容、布局、图表或素材说明，可以直接填到这里',
-        descriptionHint: '逐页描述用于补充每页内容、布局、图表和素材说明；全局视觉风格由上方风格模板控制。',
+        descriptionPlaceholder: '按“第 1 页”逐页填写页面文字、信息层级、排版布局和演讲者备注，页数与大纲一致',
+        descriptionHint: '逐页描述包含页面文字、信息层级和排版布局；演讲者备注独立保存，不参与生图。全局视觉风格由上方风格模板控制。',
         emptyOutlineTip: '还没有大纲？可以先用“主题生成”自动生成完整结构',
         generateDescriptions: '根据大纲生成逐页描述',
       },
@@ -99,8 +100,8 @@ const homeI18n = {
         visualHint: '场景包视觉仅在未指定风格时兜底；模板图、文字风格或外部 Skill 会整体接管视觉，不与场景包风格混合。页面结构和质量校验始终保留。',
       },
       examples: {
-        outline: '推荐输入格式（可直接复制）：\n\n第 1 页：AI 的起源\n- 1956 达特茅斯会议\n- 早期研究者的愿景\n\n第 2 页：机器学习的发展\n- 从规则驱动到数据驱动\n- 经典算法介绍\n\n第 3 页：未来展望\n- 趋势与挑战\n\n可只写页标题，AI 会按页头自动切分并转为结构化大纲；要点可选填，不影响解析。',
-        description: '推荐输入格式（可直接复制）：\n\n第 1 页：AI 的起源\n页面文字：\n- 1956 年达特茅斯会议开创了 AI 概念。\n- 建议封面用左文右图，突出“目标与问题定义”。\n\n第 2 页：机器学习的发展\n页面文字：\n- 讲解从规则驱动到数据驱动的转变。\n- 可放一张算法演进对比图，底部给出关键里程碑。\n\n第 3 页：未来展望\n页面文字：\n- 总结趋势与挑战。\n- 补充伦理合规与风险治理方向。',
+        outline: pptExamples.zh.outline,
+        description: pptExamples.zh.description,
         fillOutline: '填入示例大纲',
         copyOutline: '复制示例大纲',
         fillDescription: '填入示例逐页描述',
@@ -167,7 +168,7 @@ const homeI18n = {
         filesAdded: '已添加 {{count}} 个参考文件',
         imageRemoved: '已移除图片',
         outlineCopied: '示例大纲已复制到剪贴板',
-        descriptionCopied: '示例主页描述已复制到剪贴板',
+        descriptionCopied: '示例逐页描述已复制到剪贴板',
         copyFailed: '复制失败，请手动复制',
         serviceTestTip: '建议先到设置页底部进行服务测试，避免后续功能异常',
         verifying: '正在验证 API 配置...',
@@ -223,8 +224,8 @@ const homeI18n = {
       },
       content: {
         descriptionLabel: 'Slide descriptions (optional)',
-        descriptionPlaceholder: 'Paste slide-by-slide content, layout, chart, or asset notes here',
-        descriptionHint: 'Slide descriptions are for page content, layout, charts, and assets; the global visual style is controlled by the style template above.',
+        descriptionPlaceholder: 'Use Page 1, Page 2, etc. Include page text, hierarchy, layout and speaker notes; match the outline page count.',
+        descriptionHint: 'Include page text, information hierarchy and layout. Speaker notes are saved separately and excluded from image generation. The template above controls global style.',
         emptyOutlineTip: 'No outline yet? Use Topic Builder to generate a full structure first',
         generateDescriptions: 'Generate slide descriptions from outline',
       },
@@ -244,8 +245,8 @@ const homeI18n = {
         visualHint: 'Pack visuals are fallback-only. A template, style text, or external Skill fully owns the visual layer without mixing pack style. Page structure and QA always stay on.',
       },
       examples: {
-        outline: 'Recommended input (click to insert):\n\nPage 1: AI Origins\n- 1956 Dartmouth Conference\n- Early researchers\' vision\n\nPage 2: Evolution of Machine Learning\n- Shift from rule-based to data-driven\n- Overview of classic algorithms\n\nPage 3: Future Outlook\n- Trends and opportunities\n- Challenges and risks\n\nPage titles only is also supported. The AI will split by page headers and build structured outlines.',
-        description: 'Recommended input (click to insert):\n\nPage 1: AI Origins\nPage content:\n- The 1956 Dartmouth Conference launched AI as a research field.\n- Suggest a cover style with timeline on the left and machine illustration on the right.\n\nPage 2: Evolution of Machine Learning\nPage content:\n- Explain the shift from rule-based methods to data-driven methods.\n- Add a central comparison chart and key milestones below.\n\nPage 3: Future Outlook\nPage content:\n- Summarize trends and opportunities.\n- Include notes for ethics and governance risks.',
+        outline: pptExamples.en.outline,
+        description: pptExamples.en.description,
         fillOutline: 'Insert outline sample',
         copyOutline: 'Copy outline sample',
         fillDescription: 'Insert slide description sample',
@@ -1097,7 +1098,7 @@ export const Home: React.FC = () => {
         : undefined;
 
       await initializeProject(
-        activeTab as 'no_think' | 'idea' | 'outline' | 'description',
+        activeTab as 'no_think' | 'outline',
         submittedContent,
         templateForProject,
         styleDesc,
@@ -1159,10 +1160,10 @@ export const Home: React.FC = () => {
       
       if (activeTab === 'outline' && (pageDescriptions.trim() || generateDescriptionsFromOutline)) {
         navigate(`/project/${projectId}/detail`);
-      } else if (activeTab === 'idea' || activeTab === 'outline') {
+      } else if (activeTab === 'outline') {
         navigate(`/project/${projectId}/outline`);
-      } else if (activeTab === 'description' || activeTab === 'no_think') {
-        // 从描述/No Think 生成：直接跳到详情页（后端已生成页面描述）
+      } else if (activeTab === 'no_think') {
+        // No Think 生成：直接跳到详情页（后端已生成页面描述）
         navigate(`/project/${projectId}/detail`);
       }
     } catch (error: any) {

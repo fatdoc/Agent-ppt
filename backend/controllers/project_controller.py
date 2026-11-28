@@ -547,18 +547,6 @@ def delete_project(project_id):
         if not project:
             return not_found('Project')
         
-        # Serialize with editable conversion submission/publication. Deleting its
-        # task would strand the reservation and let a worker recreate deleted files.
-        db.session.execute(db.update(Project).where(Project.id == project_id).values(updated_at=Project.updated_at))
-        if Task.query.filter_by(project_id=project_id, task_type='GENERATE_EDITOR_DOCUMENT').filter(Task.status.in_(['PENDING', 'PROCESSING'])).first():
-            db.session.rollback()
-            return error_response('EDITOR_GENERATION_ACTIVE', '可编辑 PPT 正在转换，请等待任务结束后再删除项目', 409)
-
-        # Editor snapshots have restrictive FKs; delete only this authorized
-        # project's rows in the same transaction as its existing ORM cascades.
-        from models.editor_document import EditorDocument, EditorRevision
-        EditorRevision.query.filter_by(project_id=project_id).delete(synchronize_session=False)
-        EditorDocument.query.filter_by(project_id=project_id).delete(synchronize_session=False)
         # Preserve billing history when deleting a project that has paid tasks.
         # Only detach references; never delete/rewrite amounts or user ownership.
         from models import CreditLedger

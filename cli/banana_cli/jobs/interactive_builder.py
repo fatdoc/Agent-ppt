@@ -18,7 +18,7 @@ PrintFn = Callable[[str], None]
 JOB_TYPES = ("full_generation", "export_only")
 CREATION_TYPES = ("idea", "outline", "descriptions")
 LANGUAGES = ("zh", "en", "ja", "auto")
-EXPORT_FORMATS = {"pptx", "pdf", "images", "editable_pptx"}
+EXPORT_FORMATS = {"pptx", "pdf", "images"}
 
 
 def _prompt(msg: str, input_fn: InputFn, default: str | None = None) -> str:
@@ -130,27 +130,10 @@ def _prompt_export(input_fn: InputFn, print_fn: PrintFn) -> dict:
 
     filename_prefix = _prompt("Export filename prefix", input_fn, default="").strip() or None
     page_ids = _parse_csv(_prompt("Export page IDs (comma separated)", input_fn, default="").strip())
-    editable_max_depth = _prompt_int(
-        "Editable export max depth",
-        input_fn,
-        print_fn,
-        default=1,
-        allow_empty=False,
-    )
-    editable_max_workers = _prompt_int(
-        "Editable export max workers",
-        input_fn,
-        print_fn,
-        default=4,
-        allow_empty=False,
-    )
-
     return {
         "formats": formats,
         "filename_prefix": filename_prefix,
         "page_ids": page_ids,
-        "editable_max_depth": editable_max_depth,
-        "editable_max_workers": editable_max_workers,
     }
 
 

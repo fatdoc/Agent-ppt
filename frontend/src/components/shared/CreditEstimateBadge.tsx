@@ -7,7 +7,6 @@ type Operation =
   | 'images'
   | 'image_edit'
   | 'material_image'
-  | 'editable_export'
   | 'ppt_to_ppt';
 
 export function estimateCredits(operation: Operation, pageCount: number, referencePageCount = 0, targetPageCount = 0): number {
@@ -28,8 +27,6 @@ export function estimateCredits(operation: Operation, pageCount: number, referen
       return 120 * pages;
     case 'material_image':
       return 100;
-    case 'editable_export':
-      return 30 + 80 * pages;
     case 'ppt_to_ppt':
       return 80 + 5 * refs + 15 * targets;
     default:

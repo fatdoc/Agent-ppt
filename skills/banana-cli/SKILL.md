@@ -115,7 +115,7 @@ banana-cli --json projects list | jq '.data.projects[].project_id'
 ## Important Notes
 
 - File path arguments (`--file`, `--image`) require **absolute paths**
-- Async tasks (descriptions, images, editable export) **wait by default** and show progress on stderr. Pass `--no-wait` to get a task_id immediately
+- Async tasks (descriptions, images) **wait by default** and show progress on stderr. Pass `--no-wait` to get a task_id immediately
 - `--wait` / `tasks wait` can be interrupted (Ctrl+C) and resumed anytime — backend tasks are unaffected
 - Progress lines go to stderr (format: `[PROGRESS] STAGE STATUS completed/total`), keeping stdout JSON clean
 - `--help` output is plain text when piped (non-TTY) — safe for agent consumption

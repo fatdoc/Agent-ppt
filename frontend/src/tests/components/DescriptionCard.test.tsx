@@ -100,6 +100,23 @@ describe('DescriptionCard', () => {
     expect(screen.getByText('Test description content')).toBeInTheDocument()
   })
 
+  it('keeps speaker notes editable and marks them excluded even with stale image settings', () => {
+    const onUpdate = vi.fn()
+    const page = {
+      ...mockPage,
+      description_content: { text: '正文', extra_fields: { '演讲者备注': '原有讲解' } },
+    }
+    render(<DescriptionCard {...defaultProps} page={page} onUpdate={onUpdate} imagePromptFields={['演讲者备注']} />)
+    expect(screen.getByText('原有讲解')).toBeInTheDocument()
+    expect(screen.getByText('descriptionCard.notInImagePrompt')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('common.edit'))
+    fireEvent.change(screen.getByDisplayValue('原有讲解'), { target: { value: '修改后的讲解' } })
+    fireEvent.click(screen.getByText('common.save'))
+    expect(onUpdate).toHaveBeenCalledWith({
+      description_content: { text: '正文', extra_fields: { '演讲者备注': '修改后的讲解' } },
+    })
+  })
+
   it('renders page number', () => {
     render(<DescriptionCard {...defaultProps} />)
     expect(screen.getByText('descriptionCard.page')).toBeInTheDocument()

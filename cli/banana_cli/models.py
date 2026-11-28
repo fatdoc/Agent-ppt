@@ -10,13 +10,11 @@ from pydantic import BaseModel, Field, model_validator
 
 
 class ExportOptions(BaseModel):
-    formats: list[Literal["pptx", "pdf", "images", "editable_pptx"]] = Field(
+    formats: list[Literal["pptx", "pdf", "images"]] = Field(
         default_factory=lambda: ["pptx"]
     )
     filename_prefix: str | None = None
     page_ids: list[str] = Field(default_factory=list)
-    editable_max_depth: int = 1
-    editable_max_workers: int = 4
 
 
 class JobPolicy(BaseModel):

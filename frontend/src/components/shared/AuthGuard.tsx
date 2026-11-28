@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  Building2,
   ChevronDown,
   Eye,
   EyeOff,
@@ -19,7 +18,6 @@ import { Button } from './Button';
 
 type Mode = 'login' | 'register';
 type Status = 'loading' | 'pass' | 'prompt' | 'connectError';
-type AuthMethod = 'account' | 'code';
 
 export function AuthGuard({ children }: { children: ReactNode }) {
   const location = useLocation();
@@ -30,11 +28,8 @@ export function AuthGuard({ children }: { children: ReactNode }) {
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [authMethod, setAuthMethod] = useState<AuthMethod>('account');
   const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
-  const [phone, setPhone] = useState('');
-  const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -67,11 +62,6 @@ export function AuthGuard({ children }: { children: ReactNode }) {
   }, []);
 
   const handleSubmit = async () => {
-    if (mode === 'login' && authMethod === 'code') {
-      setError('验证码登录暂未接入，请使用账号登录');
-      return;
-    }
-
     setSubmitting(true);
     setError('');
     try {
@@ -246,29 +236,6 @@ export function AuthGuard({ children }: { children: ReactNode }) {
                   </p>
                 </div>
 
-                {mode === 'login' && (
-                  <div className="flex border-b border-gray-200">
-                    {([
-                      ['account', '账号登录'],
-                      ['code', '验证码登录'],
-                    ] as const).map(([value, label]) => (
-                      <button
-                        key={value}
-                        type="button"
-                        onClick={() => { setAuthMethod(value); setError(''); }}
-                        className={`relative flex-1 pb-2.5 text-sm font-semibold transition-colors ${
-                          authMethod === value ? 'text-[#16a34a]' : 'text-gray-400 hover:text-gray-600'
-                        }`}
-                      >
-                        {label}
-                        {authMethod === value && (
-                          <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-[#4ade80]" />
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
                 <form onSubmit={(event) => { event.preventDefault(); handleSubmit(); }} className="space-y-4">
                   {mode === 'register' ? (
                     <>
@@ -287,7 +254,7 @@ export function AuthGuard({ children }: { children: ReactNode }) {
                         onChange={(event) => setEmail(event.target.value)}
                       />
                     </>
-                  ) : authMethod === 'account' ? (
+                  ) : (
                     <AuthInput
                       icon={<User className="h-4 w-4" />}
                       placeholder="请输入账号"
@@ -295,56 +262,27 @@ export function AuthGuard({ children }: { children: ReactNode }) {
                       onChange={(event) => setIdentifier(event.target.value)}
                       autoFocus
                     />
-                  ) : (
-                    <>
-                      <AuthInput
-                        icon={<User className="h-4 w-4" />}
-                        placeholder="请输入手机号"
-                        type="tel"
-                        value={phone}
-                        onChange={(event) => setPhone(event.target.value)}
-                        autoFocus
-                      />
-                      <div className="flex gap-2">
-                        <AuthInput
-                          className="min-w-0 flex-1"
-                          inputClassName="pl-4"
-                          placeholder="请输入验证码"
-                          value={code}
-                          onChange={(event) => setCode(event.target.value)}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setError('验证码登录暂未接入，请使用账号登录')}
-                          className="h-12 whitespace-nowrap rounded-xl border border-[#4ade80] px-4 text-sm font-semibold text-[#16a34a] transition-colors hover:bg-[#f0fdf4]"
-                        >
-                          获取验证码
-                        </button>
-                      </div>
-                    </>
                   )}
 
-                  {(mode === 'register' || authMethod === 'account') && (
-                    <AuthInput
-                      icon={<Lock className="h-4 w-4" />}
-                      placeholder="请输入密码"
-                      type={showPassword ? 'text' : 'password'}
-                      value={password}
-                      onChange={(event) => setPassword(event.target.value)}
-                      rightButton={(
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword((visible) => !visible)}
-                          className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 transition-colors hover:text-gray-600"
-                          aria-label={showPassword ? '隐藏密码' : '显示密码'}
-                        >
-                          {showPassword ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-                        </button>
-                      )}
-                    />
-                  )}
+                  <AuthInput
+                    icon={<Lock className="h-4 w-4" />}
+                    placeholder="请输入密码"
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    rightButton={(
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((visible) => !visible)}
+                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 transition-colors hover:text-gray-600"
+                        aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                      >
+                        {showPassword ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                      </button>
+                    )}
+                  />
 
-                  {mode === 'login' && authMethod === 'account' && (
+                  {mode === 'login' && (
                     <div className="flex items-center justify-between">
                       <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-500">
                         <input
@@ -384,21 +322,12 @@ export function AuthGuard({ children }: { children: ReactNode }) {
                   {mode === 'login' ? '还没有账号?' : '已有账号?'}{' '}
                   <button
                     type="button"
-                    onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); setAuthMethod('account'); }}
+                    onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); }}
                     className="font-semibold text-[#16a34a] transition-colors hover:text-[#4ade80]"
                   >
                     {mode === 'login' ? '注册账号' : '去登录'}
                   </button>
                 </p>
-
-                <button
-                  type="button"
-                  onClick={() => setError('企业 SSO 暂未接入，请使用账号登录')}
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-600 transition-colors hover:border-[#4ade80] hover:text-[#16a34a]"
-                >
-                  <Building2 className="h-4 w-4" />
-                  企业登录 / SSO
-                </button>
 
                 <p className="text-center text-xs leading-relaxed text-gray-400">
                   登录即代表您同意

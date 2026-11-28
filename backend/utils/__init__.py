@@ -16,7 +16,6 @@ from .path_utils import (
     is_path_within,
     resolve_path_within,
 )
-from .pptx_builder import PPTXBuilder
 from .page_utils import parse_page_ids_from_query, parse_page_ids_from_body, get_filtered_pages
 
 __all__ = [
@@ -35,7 +34,6 @@ __all__ = [
     'find_file_with_prefix',
     'is_path_within',
     'resolve_path_within',
-    'PPTXBuilder',
     'parse_page_ids_from_query',
     'parse_page_ids_from_body',
     'get_filtered_pages'

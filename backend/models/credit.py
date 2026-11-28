@@ -1,4 +1,6 @@
-"""Credit account and ledger models."""
+"""Credit account, ledger and redeem code models."""
+from __future__ import annotations
+
 import json
 import uuid
 from datetime import datetime
@@ -96,3 +98,64 @@ class CreditLedger(db.Model):
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'settled_at': self.settled_at.isoformat() if self.settled_at else None,
         }
+
+
+class CreditRedeemCode(db.Model):
+    """A top-up code created by an administrator."""
+
+    __tablename__ = 'credit_redeem_codes'
+    __table_args__ = (
+        db.CheckConstraint('amount > 0', name='ck_credit_redeem_codes_amount_positive'),
+        db.CheckConstraint('max_uses > 0', name='ck_credit_redeem_codes_max_uses_positive'),
+        db.CheckConstraint('used_count >= 0 AND used_count <= max_uses', name='ck_credit_redeem_codes_used_within_max'),
+    )
+
+    id = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    code = db.Column(db.String(32), nullable=False, unique=True)
+    amount = db.Column(db.Integer, nullable=False)
+    max_uses = db.Column(db.Integer, nullable=False, default=1)
+    used_count = db.Column(db.Integer, nullable=False, default=0)
+    disabled = db.Column(db.Boolean, nullable=False, default=False)
+    note = db.Column(db.String(200), nullable=True)
+    expires_at = db.Column(db.DateTime, nullable=True)
+    created_by = db.Column(db.String(36), db.ForeignKey('users.id'), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    def status(self, now: datetime | None = None) -> str:
+        now = now or datetime.utcnow()
+        if self.disabled:
+            return 'disabled'
+        if self.expires_at and self.expires_at <= now:
+            return 'expired'
+        if self.used_count >= self.max_uses:
+            return 'used_up'
+        return 'active'
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'code': self.code,
+            'amount': self.amount,
+            'max_uses': self.max_uses,
+            'used_count': self.used_count,
+            'disabled': bool(self.disabled),
+            'status': self.status(),
+            'note': self.note,
+            'expires_at': self.expires_at.isoformat() if self.expires_at else None,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+        }
+
+
+class CreditRedemption(db.Model):
+    """One user's use of one redeem code. A user can use a given code once."""
+
+    __tablename__ = 'credit_redemptions'
+    __table_args__ = (
+        db.UniqueConstraint('code_id', 'user_id', name='uq_credit_redemptions_code_user'),
+    )
+
+    id = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    code_id = db.Column(db.String(36), db.ForeignKey('credit_redeem_codes.id'), nullable=False, index=True)
+    user_id = db.Column(db.String(36), db.ForeignKey('users.id'), nullable=False, index=True)
+    amount = db.Column(db.Integer, nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
