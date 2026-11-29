@@ -33,6 +33,8 @@ class Page(db.Model):
     image_versions = db.relationship('PageImageVersion', back_populates='page', 
                                      lazy='dynamic', cascade='all, delete-orphan',
                                      order_by='PageImageVersion.version_number.desc()')
+    assets = db.relationship('PageAsset', back_populates='page', lazy='selectin',
+                             cascade='all, delete-orphan', order_by='PageAsset.order_index')
     
     def get_outline_content(self):
         """Parse outline_content from JSON string"""
@@ -90,6 +92,7 @@ class Page(db.Model):
             'outline_content': self.get_outline_content(),
             'description_content': self.get_description_content(),
             'narration_text': self.narration_text,
+            'assets': [asset.to_dict() for asset in self.assets],
             'generated_image_url': display_image_url,
             'status': self.status,
             'created_at': self.created_at.isoformat() if self.created_at else None,

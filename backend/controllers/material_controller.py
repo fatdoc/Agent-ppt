@@ -201,7 +201,12 @@ def _get_materials_list(filter_project_id: str):
         return None, error
     
     materials = query.order_by(Material.created_at.desc()).all()
-    materials_list = [material.to_dict() for material in materials]
+    from services.page_asset_service import usage_counts
+    counts = usage_counts(material.id for material in materials)
+    materials_list = [
+        {**material.to_dict(), 'used_pages': counts.get(material.id, 0)}
+        for material in materials
+    ]
     
     return materials_list, None
 
@@ -766,6 +771,54 @@ def delete_material(material_id):
             current_app.logger.warning(f"Failed to delete file for material {material_id} at {material_path}: {e}")
 
         return success_response({"id": material_id})
+    except Exception as e:
+        db.session.rollback()
+        return error_response('SERVER_ERROR', str(e), 500)
+
+
+@material_global_bp.route('/<material_id>', methods=['PATCH'])
+def update_material(material_id):
+    """
+    PATCH /api/materials/{material_id} - Rename, classify or move a material
+
+    Request body (all optional):
+    {
+        "name": "创始人 林夏",
+        "kind": "person" | "object" | "photo" | "logo" | "chart" | "other" | null,
+        "project_id": "<project id>" | null     // null moves it to the shared library
+    }
+    """
+    from models.page_asset import ASSET_KINDS
+    from services.page_asset_service import move_material, usage_counts
+    try:
+        query = Material.query.filter(Material.id == material_id)
+        user_id = current_user_id()
+        if user_id:
+            query = query.filter(Material.user_id == user_id)
+        material = query.first()
+        if not material:
+            return not_found('Material')
+
+        data = request.get_json(silent=True) or {}
+        if 'name' in data:
+            name = str(data.get('name') or '').strip()
+            if len(name) > 200:
+                return bad_request("name must be at most 200 characters")
+            material.name = name or None
+        if 'kind' in data:
+            kind = data.get('kind') or None
+            if kind is not None and kind not in ASSET_KINDS:
+                return bad_request(f"kind must be one of: {', '.join(ASSET_KINDS)}")
+            material.kind = kind
+        if 'project_id' in data:
+            target_project_id = data.get('project_id') or None
+            if target_project_id and not owned_project_or_404(target_project_id):
+                return not_found('Project')
+            move_material(material, target_project_id, FileService(current_app.config['UPLOAD_FOLDER']))
+
+        db.session.commit()
+        counts = usage_counts([material.id])
+        return success_response({**material.to_dict(), 'used_pages': counts.get(material.id, 0)})
     except Exception as e:
         db.session.rollback()
         return error_response('SERVER_ERROR', str(e), 500)

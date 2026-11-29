@@ -19,6 +19,8 @@ class Material(db.Model):
     relative_path = db.Column(db.String(500), nullable=False)  # Path relative to the upload_folder
     url = db.Column(db.String(500), nullable=False)  # URL accessible by the frontend
     caption = db.Column(db.String(500), nullable=True)  # AI-generated image description
+    name = db.Column(db.String(200), nullable=True)  # User-facing name, e.g. a person's or product's name
+    kind = db.Column(db.String(16), nullable=True)  # One of page_asset.ASSET_KINDS
     original_filename = db.Column(db.String(500), nullable=True)  # Original filename before renaming
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -26,6 +28,8 @@ class Material(db.Model):
     # Relationships
     project = db.relationship('Project', back_populates='materials')
     user = db.relationship('User', back_populates='materials')
+    page_assets = db.relationship('PageAsset', back_populates='material', lazy='select',
+                                  cascade='all, delete-orphan', passive_deletes=True)
     
     def to_dict(self):
         """Convert to dictionary"""
@@ -37,6 +41,8 @@ class Material(db.Model):
             'url': self.url,
             'relative_path': self.relative_path,
             'caption': self.caption,
+            'name': self.name,
+            'kind': self.kind,
             'original_filename': self.original_filename,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None,

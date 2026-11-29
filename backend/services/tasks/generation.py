@@ -6,6 +6,7 @@ from typing import List, Dict
 from datetime import datetime
 from models import db, Task, Page
 from services.harness_generation_service import ensure_page_visual_plans
+from services.page_asset_service import build_page_references
 from services.visual_guidance_service import VisualGuidanceService
 from utils import get_filtered_pages
 from utils.image_utils import check_image_resolution
@@ -268,18 +269,6 @@ def generate_images_task(task_id: str, project_id: str, ai_service, file_service
 
                         logger.debug(f"Got description text for page {page_id}: {desc_text[:100]}...")
                         
-                        # 从当前页面的描述内容中提取图片 URL
-                        page_additional_ref_images = []
-                        has_material_images = False
-                        
-                        # 从描述文本中提取图片
-                        if desc_text:
-                            image_urls = ai_service.extract_image_urls_from_markdown(desc_text)
-                            if image_urls:
-                                logger.info(f"Found {len(image_urls)} image(s) in page {page_id} description")
-                                page_additional_ref_images = image_urls
-                                has_material_images = True
-                        
                         from models import Project
                         project = Project.query.get(project_id)
                         external_visual_strategy = (getattr(project, "visual_strategy", None) or "native") == "external_skill"
@@ -298,10 +287,19 @@ def generate_images_task(task_id: str, project_id: str, ai_service, file_service
                             has_blueprint_page=False,
                         )
                         
+                        # 本页素材：显式指定的图在前，描述里内嵌的图片链接在后
+                        page_additional_ref_images, material_images_note = build_page_references(
+                            page_id, desc_text, bool(page_ref_image_path),
+                            ai_service.extract_image_urls_from_markdown,
+                        )
+                        if page_additional_ref_images:
+                            logger.info(f"Page {page_id} uses {len(page_additional_ref_images)} material image(s)")
+
                         # Generate image prompt
                         prompt = ai_service.generate_image_prompt(
                             outline, page_data, desc_text, page_index,
-                            has_material_images=has_material_images,
+                            has_material_images=bool(page_additional_ref_images),
+                            material_images_note=material_images_note,
                             extra_requirements=extra_requirements,
                             language=language,
                             has_template=bool(page_ref_image_path),
@@ -476,17 +474,6 @@ def generate_single_page_image_task(task_id: str, project_id: str, page_id: str,
             desc_text = _append_extra_fields(desc_text, desc_content)
             desc_text = _append_ppt_to_ppt_reference_guidance(desc_text, desc_content)
 
-            # 从描述文本中提取图片 URL
-            additional_ref_images = []
-            has_material_images = False
-            
-            if desc_text:
-                image_urls = ai_service.extract_image_urls_from_markdown(desc_text)
-                if image_urls:
-                    logger.info(f"Found {len(image_urls)} image(s) in page {page_id} description")
-                    additional_ref_images = image_urls
-                    has_material_images = True
-            
             from models import Project
             project = Project.query.get(project_id)
             external_visual_strategy = (getattr(project, "visual_strategy", None) or "native") == "external_skill"
@@ -510,9 +497,18 @@ def generate_single_page_image_task(task_id: str, project_id: str, page_id: str,
             if page.part:
                 page_data['part'] = page.part
             
+            # 本页素材：显式指定的图在前，描述里内嵌的图片链接在后
+            additional_ref_images, material_images_note = build_page_references(
+                page_id, desc_text, bool(ref_image_path),
+                ai_service.extract_image_urls_from_markdown,
+            )
+            if additional_ref_images:
+                logger.info(f"Page {page_id} uses {len(additional_ref_images)} material image(s)")
+
             prompt = ai_service.generate_image_prompt(
                 outline, page_data, desc_text, page.order_index + 1,
-                has_material_images=has_material_images,
+                has_material_images=bool(additional_ref_images),
+                material_images_note=material_images_note,
                 extra_requirements=extra_requirements,
                 language=language,
                 has_template=bool(ref_image_path),

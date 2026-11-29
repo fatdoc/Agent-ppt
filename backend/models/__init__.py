@@ -23,6 +23,7 @@ from .task import Task
 from .user_template import UserTemplate
 from .page_image_version import PageImageVersion
 from .material import Material
+from .page_asset import PageAsset
 from .reference_file import ReferenceFile
 from .settings import Settings
 from .user_style_template import UserStyleTemplate
@@ -43,7 +44,7 @@ from .agent_mode import (
 
 __all__ = [
     'db', 'User', 'Project', 'Page', 'Task', 'UserTemplate', 'PageImageVersion',
-    'Material', 'ReferenceFile', 'Settings', 'UserStyleTemplate', 'CreditAccount',
+    'Material', 'PageAsset', 'ReferenceFile', 'Settings', 'UserStyleTemplate', 'CreditAccount',
     'CreditLedger', 'CreditRedeemCode', 'CreditRedemption', 'AgentRun', 'AgentStep', 'AgentToolCall', 'DeckVersion',
     'DeckVisualSystem', 'GenerationJob', 'PageVisualPlan', 'SlideVersion',
     'ApiKey', 'PublicPptGeneration', 'FileArtifact'

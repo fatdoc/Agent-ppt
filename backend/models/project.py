@@ -48,8 +48,9 @@ class Project(db.Model):
                            cascade='all, delete-orphan', order_by='Page.order_index')
     tasks = db.relationship('Task', back_populates='project', lazy='select',
                            cascade='all, delete-orphan')
+    # No delete-orphan: a material can leave a project for the shared library.
     materials = db.relationship('Material', back_populates='project', lazy='select',
-                           cascade='all, delete-orphan')
+                           cascade='all')
     user = db.relationship('User', back_populates='projects')
     
     def to_dict(self, include_pages=False):

@@ -527,6 +527,7 @@ def get_descriptions_refinement_prompt(current_descriptions: List[Dict], user_re
 def get_image_generation_prompt(page_desc: str, outline_text: str,
                                 current_section: str,
                                 has_material_images: bool = False,
+                                material_images_note: str = None,
                                 extra_requirements: str = None,
                                 language: str = None,
                                 has_template: bool = True,
@@ -535,8 +536,10 @@ def get_image_generation_prompt(page_desc: str, outline_text: str,
                                 visual_guidance: dict = None) -> str:
     """生成图片生成 prompt"""
     page_desc = render_image_description(page_desc)
-    material_images_note = ""
-    if has_material_images:
+    # A caller-built note (per-image roles) wins over the generic one.
+    if material_images_note is None:
+        material_images_note = ""
+    if has_material_images and not material_images_note:
         material_images_note = (
             "\n\n提示：" + ("除了模板参考图片（用于风格参考）外，还提供了额外的素材图片。" if has_template else "用户提供了额外的素材图片。") +
             "这些素材图片是可供挑选和使用的元素，你可以从这些素材图片中选择合适的图片、图标、图表或其他视觉元素"

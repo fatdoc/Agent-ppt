@@ -763,6 +763,7 @@ class AIService:
                             has_material_images: bool = False,
                             extra_requirements: Optional[str] = None,
                             language='zh',
+                            material_images_note: Optional[str] = None,
                             has_template: bool = True,
                             aspect_ratio: str = "16:9",
                             visual_guidance: Optional[Dict] = None) -> str:
@@ -800,6 +801,7 @@ class AIService:
             outline_text=outline_text,
             current_section=current_section,
             has_material_images=has_material_images,
+            material_images_note=material_images_note,
             extra_requirements=extra_requirements,
             language=language,
             has_template=has_template,

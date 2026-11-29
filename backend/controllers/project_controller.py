@@ -557,6 +557,10 @@ def delete_project(project_id):
                 entry.legacy_task_id = entry.legacy_task_id or entry.task_id
                 entry.task_id = None
         db.session.flush()
+        # Materials that other projects' pages still use move to the shared library.
+        from services.page_asset_service import release_materials_before_project_delete
+        release_materials_before_project_delete(project_id, FileService(current_app.config['UPLOAD_FOLDER']))
+        db.session.expire(project, ['materials'])
         db.session.delete(project)
         db.session.commit()
 

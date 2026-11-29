@@ -10,7 +10,7 @@ from models import AgentRun, CreditLedger, Task
 
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
-HEAD_REVISION = '033_credit_redeem_codes'
+HEAD_REVISION = '034_page_assets'
 
 
 def _config(database_url: str) -> Config:
