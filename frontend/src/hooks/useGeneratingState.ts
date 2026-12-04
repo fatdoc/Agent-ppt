@@ -23,28 +23,3 @@ export const useImageGeneratingState = (
 ): boolean => {
   return isGenerating || page.status === 'QUEUED' || page.status === 'GENERATING';
 };
-
-/**
- * @deprecated 使用 useDescriptionGeneratingState 或 useImageGeneratingState 替代
- * 原来的通用版本：合并所有生成状态
- * 问题：无法区分描述生成和图片生成，导致在描述页面看到图片生成状态
- */
-export const useGeneratingState = (
-  page: Page,
-  isGenerating: boolean,
-  isAiRefining: boolean
-): boolean => {
-  return isGenerating || page.status === 'QUEUED' || page.status === 'GENERATING' || isAiRefining;
-};
-
-/**
- * 简单版本：只判断页面自身的生成状态
- */
-export const usePageGeneratingState = (
-  page: Page,
-  isGenerating: boolean
-): boolean => {
-  return isGenerating || page.status === 'QUEUED' || page.status === 'GENERATING';
-};
-
-

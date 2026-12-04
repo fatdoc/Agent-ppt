@@ -1,5 +1,7 @@
 # 兰台 Harness PPT Agent
 
+中文 | [English](README_EN.md)
+
 兰台是一个面向 PPT 生产交付的 Harness 工程。它不是单纯的“一句话生成 PPT”工具，而是把材料接入、结构规划、视觉计划、风格验证、批量生成和最终导出串成一条可检查、可编辑、可复用的生产链路。
 
 本仓库早期基于 Banana Slides 工程演进，现在的主要目标是服务当前的 Harness / Agent 工作流：先把 PPT 变成可审查的计划，再进入图像生成和交付。
@@ -96,7 +98,6 @@ Agent 模式是当前项目最重要的工作流。它通过 `/api/agent-mode` �
 
 - 导出 PDF。
 - 导出 PPTX。
-- 可编辑 PPTX 导出相关能力。
 - 讲解视频导出相关能力。
 
 ## 技术栈
@@ -136,7 +137,9 @@ frontend/
   src/api/endpoints.ts           前端 API 封装
   src/store/                     项目状态管理
 
-login/                           独立登录页原型/设计稿工程
+cli/                             banana-cli 命令行工具
+scripts/                         构建、校验与运维脚本
+
 uploads/                         本地上传和生成文件目录，默认不提交
 ```
 
@@ -194,53 +197,46 @@ MINERU_PROVIDER=local
 MINERU_LOCAL_API_BASE=http://127.0.0.1:7860
 ```
 
-### 2. 启动后端
+### 2. 安装依赖
 
-推荐在项目根目录创建虚拟环境并安装依赖：
+需要 Python 3.10+、[uv](https://docs.astral.sh/uv/) 和 Node.js 20+。包管理器统一使用 npm。
+
+在项目根目录执行一次：
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -e .
+npm run setup
 ```
 
-执行数据库迁移并启动服务：
+它会依次安装后端依赖（`uv sync`）和前端依赖。
+
+### 3. 启动后端
+
+首次启动或拉取新迁移后，先执行数据库迁移：
 
 ```bash
 cd backend
-flask --app app db upgrade
-python app.py
+DATABASE_URL="sqlite:///$(pwd)/instance/database.db" uv run alembic upgrade head
 ```
 
-默认后端地址：
-
-```text
-http://localhost:5000
-```
-
-健康检查：
-
-```text
-http://localhost:5000/health
-```
-
-### 3. 启动前端
-
-新开一个终端：
+然后在项目根目录启动服务：
 
 ```bash
-cd frontend
-pnpm install
-pnpm dev
+npm run dev:backend
 ```
 
-默认前端地址：
+健康检查地址是 `http://localhost:<BACKEND_PORT>/health`。
 
-```text
-http://localhost:3000
+### 4. 启动前端
+
+新开一个终端，在项目根目录执行：
+
+```bash
+npm run dev:frontend
 ```
 
-如果没有显式设置 `BACKEND_PORT` / `FRONTEND_PORT`，项目会根据 worktree 目录名自动计算稳定端口，避免多个 worktree 同时启动时冲突。
+### 端口
+
+前后端端口由 `.env` 的 `BACKEND_PORT` / `FRONTEND_PORT` 决定。如果没有显式设置，项目会根据目录名自动计算稳定端口（后端 5000–5499，前端 3000–3499），避免多个 worktree 同时启动时冲突，实际地址以启动日志为准。
 
 ## 使用流程
 
@@ -292,27 +288,69 @@ Projects：
 - `GET /api/projects` 查询项目列表。
 - `GET /api/projects/:project_id` 查询项目详情。
 
+## 本地 Agent 接入（MCP）
+
+本地的 Agent（Claude Code、Claude Desktop、Cursor 等支持 MCP 的客户端）可以通过 `banana-mcp` 直接操作平台：创建演示、逐页修改文字和版式、给每页指定图片、生成图片并导出 PPTX。
+
+### 1. 创建 API 密钥
+
+在“设置 → 开放 API 密钥”创建。权限由低到高，后者包含前者：
+
+| 权限 | 能做什么 |
+|---|---|
+| 只读 | 查看项目、页面、资产和任务，导出 PPTX/PDF |
+| 编辑 | 还能创建项目、修改页面、上传图片、设置每页的图，不花积分 |
+| 生成 | 还能生成大纲、描述和图片，会花积分 |
+
+密钥只能调用演示相关的接口。账号设置、密钥管理、登录、兑换码和删除项目都不对密钥开放。所有操作计入密钥所属账号的积分。
+
+### 2. 接到 Agent
+
+Claude Code（在任意目录运行，把路径和密钥换成你的）：
+
+```bash
+claude mcp add banana-slides --env BANANA_CLI_BASE_URL=http://localhost:5005 --env BANANA_API_KEY=lt_live_xxx -- uv run --directory /path/to/banana-slides banana-mcp
+```
+
+其他客户端的 JSON 配置：
+
+```json
+{
+  "mcpServers": {
+    "banana-slides": {
+      "command": "uv",
+      "args": ["run", "--directory", "/path/to/banana-slides", "banana-mcp"],
+      "env": { "BANANA_CLI_BASE_URL": "http://localhost:5005", "BANANA_API_KEY": "lt_live_xxx" }
+    }
+  }
+}
+```
+
+`BANANA_CLI_BASE_URL` 填后端地址（`.env` 里的 `BACKEND_PORT`）。创建密钥后，设置页会给出填好密钥的配置。
+
+### 3. 可用的工具
+
+- `create_project`、`generate_outline`、`generate_descriptions`：建项目，写大纲和逐页描述。
+- `get_project`、`update_page`、`add_page`、`delete_page`：生成图片前逐页检查和修改。页面可以直接写第几页。
+- `list_assets`、`upload_asset`、`set_page_assets`：给某页指定图片和用途（必须出现 / 可选参考 / 风格参考），本地图片路径会自动上传。
+- `generate_images`、`edit_page_image`、`wait_for_task`：生成和修改图片，等待任务完成。
+- `export_presentation`：导出 PPTX 或 PDF 到本地路径。
+- `list_projects`、`get_credits`：查项目和剩余积分。
+
+`banana-cli` 命令行也支持密钥：设置环境变量 `BANANA_API_KEY` 即可。
+
 ## 测试和检查
 
-后端测试：
+以下命令都在项目根目录执行：
 
 ```bash
-pytest backend/tests
+npm run test:backend    # 后端 pytest
+npm run test:frontend   # 前端 vitest
+npm run lint            # 后端 flake8 + 前端 eslint
+npm run build           # 前端类型检查与打包
 ```
 
-前端测试：
-
-```bash
-cd frontend
-pnpm test:run
-```
-
-前端构建检查：
-
-```bash
-cd frontend
-pnpm build:check
-```
+CI 说明见 `.github/CI_SETUP.md`。
 
 ## 当前重点模块
 

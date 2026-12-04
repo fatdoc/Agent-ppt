@@ -218,47 +218,6 @@ class InpaintingService:
         except Exception as e:
             logger.error(f"重新生成背景失败: {str(e)}", exc_info=True)
             return None
-    
-    def create_mask_preview(
-        self,
-        image: Image.Image,
-        bboxes: List[Union[Tuple[int, int, int, int], dict]],
-        expand_pixels: int = 0,
-        alpha: float = 0.5
-    ) -> Image.Image:
-        """
-        创建掩码预览图（用于调试和可视化）
-        
-        Args:
-            image: 原始图像
-            bboxes: 边界框列表
-            expand_pixels: 扩展像素数
-            alpha: 掩码透明度
-            
-        Returns:
-            叠加了黑色半透明掩码的预览图
-        """
-        mask = create_mask_from_image_and_bboxes(image, bboxes, expand_pixels)
-        return visualize_mask_overlay(image, mask, alpha)
-    
-    @staticmethod
-    def create_mask_image(
-        image_size: Tuple[int, int],
-        bboxes: List[Union[Tuple[int, int, int, int], dict]],
-        expand_pixels: int = 0
-    ) -> Image.Image:
-        """
-        静态方法：创建掩码图像（不需要实例化服务）
-        
-        Args:
-            image_size: 图像尺寸 (width, height)
-            bboxes: 边界框列表
-            expand_pixels: 扩展像素数
-            
-        Returns:
-            掩码图像
-        """
-        return create_mask_from_bboxes(image_size, bboxes, expand_pixels)
 
 
 # 便捷函数
@@ -277,8 +236,6 @@ def get_inpainting_service(provider_type: str = None) -> InpaintingService:
     Returns:
         InpaintingService 实例
     """
-    global _inpainting_service_instances
-    
     # 从配置读取默认 provider
     if provider_type is None:
         config = get_config()
@@ -291,26 +248,6 @@ def get_inpainting_service(provider_type: str = None) -> InpaintingService:
         )
     
     return _inpainting_service_instances[provider_type]
-
-
-def remove_regions(
-    image: Image.Image,
-    bboxes: List[Union[Tuple[int, int, int, int], dict]],
-    **kwargs
-) -> Optional[Image.Image]:
-    """
-    便捷函数：消除图像中的指定区域
-    
-    Args:
-        image: 原始图像
-        bboxes: 边界框列表
-        **kwargs: 其他参数传递给 InpaintingService.remove_regions_by_bboxes
-        
-    Returns:
-        处理后的图像
-    """
-    service = get_inpainting_service()
-    return service.remove_regions_by_bboxes(image, bboxes, **kwargs)
 
 
 def regenerate_background(

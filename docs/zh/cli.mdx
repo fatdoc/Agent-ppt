@@ -61,6 +61,7 @@ CLI 参数 > 环境变量 (`BANANA_CLI_*`) > TOML 配置文件 > 默认值
 ```bash
 BANANA_CLI_BASE_URL=http://localhost:5000
 BANANA_CLI_ACCESS_CODE=your-code
+BANANA_API_KEY=lt_live_xxx  # 网页开启登录时必填，在设置页创建
 BANANA_CLI_POLL_INTERVAL=3
 BANANA_CLI_REQUEST_TIMEOUT=60
 BANANA_CLI_CONTINUE_ON_ERROR=true
@@ -202,9 +203,6 @@ banana-cli exports pdf --project-id <id> --output ./slides.pdf
 
 # 导出图片
 banana-cli exports images --project-id <id>
-
-# 导出可编辑 PPTX（默认等待完成）
-banana-cli exports editable-pptx --project-id <id> --output ./editable.pptx --max-depth 2
 ```
 
 `--output` 指定本地下载路径；不指定则返回服务端下载 URL。`--filename` 仅设置服务端生成的文件名。
@@ -326,7 +324,7 @@ banana-cli files fetch --url /files/project-id/exports/slides.pptx --output ./sl
 | `idea_prompt` | 是* | 主题描述（creation_type=idea 时必填） |
 | `language` | 否 | `zh`、`en`、`ja`、`auto` |
 | `use_template` | 否 | 是否使用模板生图，默认 `true` |
-| `export.formats` | 是 | 导出格式列表：`pptx`、`pdf`、`images`、`editable_pptx` |
+| `export.formats` | 是 | 导出格式列表：`pptx`、`pdf`、`images` |
 | `reference_files` | 否 | 参考文件绝对路径列表 |
 | `material_files` | 否 | 素材文件绝对路径列表 |
 | `template_image_path` | 否 | 模板图片绝对路径 |
@@ -401,7 +399,7 @@ banana-cli run jobs --file batch.jsonl --report report.json --state-file state.j
 
 1. **后端必须运行**：CLI 通过 HTTP 调用后端 API，使用前确保后端已启动
 2. **文件路径必须绝对路径**：所有 `--file`、`--image` 等参数要求绝对路径
-3. **默认等待完成**：描述生成、图片生成、可编辑导出等异步任务默认等待完成并显示进度。传 `--no-wait` 可立即返回 task_id，后续用 `tasks wait` 手动轮询
+3. **默认等待完成**：描述生成、图片生成等异步任务默认等待完成并显示进度。传 `--no-wait` 可立即返回 task_id，后续用 `tasks wait` 手动轮询
 4. **可中断恢复**：`--wait` 和 `tasks wait` 随时可 Ctrl+C 中断，后端任务不受影响，可用相同 task_id 重新等待
 5. **`--pages` 是提示**：`--pages` 作为提示传给 AI，实际生成的页数可能不同。页数不匹配时 CLI 会在 stderr 打印提示
 6. **进度输出**：等待任务时，进度信息输出到 stderr（格式 `[PROGRESS] 阶段 状态 完成数/总数`），不影响 stdout 的 JSON 输出

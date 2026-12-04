@@ -177,6 +177,10 @@ def current_user_id() -> Optional[str]:
 
 def authenticate_request():
     """Populate g.current_user or return an auth error response."""
+    from utils.api_key_auth import authenticate_web_api_request, has_api_key_token
+    if has_api_key_token():
+        # API keys work only on allow-listed routes and never fall back to a session.
+        return authenticate_web_api_request()
     bearer_token = get_bearer_token()
     cookie_token = request.cookies.get('banana_auth_token', '')
     token = bearer_token or cookie_token
@@ -246,13 +250,6 @@ def owned_page_or_404(project_id: str, page_id: str) -> Optional[Page]:
         )
         .first()
     )
-
-
-def require_owned_project(project_id: str):
-    project = owned_project_or_404(project_id)
-    if not project:
-        return None, not_found('Project')
-    return project, None
 
 
 def require_auth(fn):

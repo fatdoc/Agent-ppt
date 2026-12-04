@@ -18,7 +18,8 @@ from services.credit_service import (
     estimate_operation,
     reserve_credits,
 )
-from services.task_manager import task_manager, generate_single_page_image_task, edit_page_image_task
+from services.task_manager import task_manager
+from services.tasks.generation import generate_single_page_image_task, edit_page_image_task
 from datetime import datetime
 from pathlib import Path
 from werkzeug.utils import secure_filename
@@ -237,6 +238,55 @@ def update_page_description(project_id, page_id):
         
         return success_response(page.to_dict())
     
+    except Exception as e:
+        db.session.rollback()
+        return error_response('SERVER_ERROR', str(e), 500)
+
+
+@page_bp.route('/<project_id>/pages/<page_id>/assets', methods=['GET'])
+def list_page_assets(project_id, page_id):
+    """GET /api/projects/{project_id}/pages/{page_id}/assets - Images assigned to a page"""
+    page = owned_page_or_404(project_id, page_id)
+    if not page:
+        return not_found('Page')
+    return success_response({'assets': [asset.to_dict() for asset in page.assets]})
+
+
+@page_bp.route('/<project_id>/pages/<page_id>/assets', methods=['PUT'])
+def replace_page_assets(project_id, page_id):
+    """
+    PUT /api/projects/{project_id}/pages/{page_id}/assets - Replace a page's images
+
+    Request body:
+    {
+        "assets": [
+            {"material_id": "...", "role": "must" | "optional" | "style", "note": "放右侧，半身"}
+        ]
+    }
+    The list order is the order the images are sent to the image model.
+    """
+    from services.page_asset_service import PageAssetError, set_page_assets
+    try:
+        page = owned_page_or_404(project_id, page_id)
+        if not page:
+            return not_found('Page')
+
+        data = request.get_json(silent=True) or {}
+        items = data.get('assets')
+        if not isinstance(items, list):
+            return bad_request("assets must be an array")
+
+        try:
+            set_page_assets(page, items, current_user_id())
+        except PageAssetError as exc:
+            db.session.rollback()
+            return bad_request(str(exc))
+
+        page.updated_at = datetime.utcnow()
+        page.project.updated_at = datetime.utcnow()
+        db.session.commit()
+        return success_response({'assets': [asset.to_dict() for asset in page.assets]})
+
     except Exception as e:
         db.session.rollback()
         return error_response('SERVER_ERROR', str(e), 500)

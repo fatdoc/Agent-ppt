@@ -26,7 +26,8 @@ from services.credit_service import (
     reserve_credits,
     settle_task_credits,
 )
-from services.task_manager import generate_images_task, task_manager
+from services.task_manager import task_manager
+from services.tasks.generation import generate_images_task
 from utils.auth import current_user_id
 from utils.page_utils import get_filtered_pages
 

@@ -2,6 +2,7 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Home } from '@/pages/Home';
+import { pptExamples } from '@/config/pptExamples';
 
 const mocks = vi.hoisted(() => ({
   initializeProject: vi.fn(),
@@ -61,8 +62,8 @@ vi.mock('@/hooks/useT', () => ({
       'home.placeholders.description': '粘贴你的完整页面描述...',
       'home.placeholders.ppt_to_ppt': '粘贴你的项目内容、工作材料、比赛说明或交付约束...',
       'home.content.descriptionLabel': '逐页描述（选填）',
-      'home.content.descriptionPlaceholder': '如果你已经有每页内容、布局、图表或素材说明，可以直接填到这里',
-      'home.content.descriptionHint': '逐页描述用于补充每页内容、布局、图表和素材说明；全局视觉风格由上方风格模板控制。',
+      'home.content.descriptionPlaceholder': '按“第 1 页”逐页填写页面文字、信息层级、排版布局和演讲者备注，页数与大纲一致',
+      'home.content.descriptionHint': '逐页描述包含页面文字、信息层级和排版布局；演讲者备注独立保存，不参与生图。全局视觉风格由上方风格模板控制。',
       'home.content.emptyOutlineTip': '还没有大纲？可以先用“主题生成”自动生成完整结构',
       'home.content.generateDescriptions': '根据大纲生成逐页描述',
       'home.generation.title': '生成管线',
@@ -80,8 +81,8 @@ vi.mock('@/hooks/useT', () => ({
       'home.generation.packs.consulting_report.label': '咨询汇报',
       'home.generation.packs.consulting_report.hint': '结论先行，默认深蓝灰咨询版式',
       'home.generation.visualHint': '场景包自带默认视觉；上传模板图整体替换视觉，风格描述优先生效。',
-      'home.examples.outline': '大纲示例',
-      'home.examples.description': '描述示例',
+      'home.examples.outline': pptExamples.zh.outline,
+      'home.examples.description': pptExamples.zh.description,
       'home.noThink.scenario': '使用场景',
       'home.noThink.density': '内容密度',
       'home.noThink.pageCount': 'PPT页数',
@@ -270,9 +271,18 @@ describe('Home no-think mode', () => {
     fireEvent.click(screen.getByRole('button', { name: '输入大纲' }));
 
     expect(screen.getByText('逐页描述（选填）')).toBeInTheDocument();
-    expect(screen.getByText('逐页描述用于补充每页内容、布局、图表和素材说明；全局视觉风格由上方风格模板控制。')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('如果你已经有每页内容、布局、图表或素材说明，可以直接填到这里')).toBeInTheDocument();
+    expect(screen.getByText('逐页描述包含页面文字、信息层级和排版布局；演讲者备注独立保存，不参与生图。全局视觉风格由上方风格模板控制。')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('按“第 1 页”逐页填写页面文字、信息层级、排版布局和演讲者备注，页数与大纲一致')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '根据大纲生成逐页描述' })).toBeInTheDocument();
+  });
+
+  it('inserts the paired samples including editable speaker notes', () => {
+    render(<Home />);
+    fireEvent.click(screen.getByRole('button', { name: '输入大纲' }));
+    fireEvent.click(screen.getByRole('button', { name: 'home.examples.fillOutline' }));
+    fireEvent.click(screen.getByRole('button', { name: 'home.examples.fillDescription' }));
+    expect(screen.getByPlaceholderText('粘贴你的 PPT 大纲（必填）...')).toHaveValue(pptExamples.zh.outline);
+    expect(screen.getByPlaceholderText('按“第 1 页”逐页填写页面文字、信息层级、排版布局和演讲者备注，页数与大纲一致')).toHaveValue(pptExamples.zh.description);
   });
 
   it('does not force a style tendency and submits the typed PPT page count', async () => {

@@ -130,7 +130,6 @@ def pricing_rules() -> dict[str, Any]:
             'images': '100/page',
             'image_edit': '120/page',
             'material_image': '100/image',
-            'editable_export': '30 + 80/page',
             'ppt_to_ppt': '80 + 5/reference_page + 15/target_page',
         },
     }
@@ -161,8 +160,6 @@ def estimate_operation(
         amount = 120 * max(1, pages)
     elif operation == 'material_image':
         amount = 100 * max(1, pages or 1)
-    elif operation == 'editable_export':
-        amount = 30 + 80 * max(1, pages)
     elif operation == 'ppt_to_ppt':
         amount = 80 + 5 * max(1, refs) + 15 * max(1, targets)
     else:
@@ -206,14 +203,6 @@ def estimate_page_count_from_text(text: str | None, default: int | None = None) 
         return max(1, min(80, int(count_hints[-1])))
 
     return default
-
-
-def estimate_selected_pages(project_id: str, page_ids: list[str] | None = None, default: int = 1) -> int:
-    query = Page.query.filter_by(project_id=project_id)
-    if page_ids:
-        query = query.filter(Page.id.in_(page_ids))
-    count = query.count()
-    return count or default
 
 
 def reserve_credits(

@@ -67,16 +67,3 @@ export const PRESET_STYLES: PresetStyle[] = [
     color: '#2563EB',
   },
 ];
-
-// Helper function to get style with translated values
-export const getPresetStyleWithTranslation = (
-  style: PresetStyle,
-  t: (key: string) => string
-): { id: string; name: string; description: string; previewImage?: string } => {
-  return {
-    id: style.id,
-    name: t(style.nameKey),
-    description: t(style.descriptionKey),
-    previewImage: style.previewImage,
-  };
-};

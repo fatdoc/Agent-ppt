@@ -154,16 +154,6 @@ class ReferenceRenderer:
             aspect_ratio=aspect_ratio,
         )
 
-    def prepare_reference_deck(self, file, project_id: str) -> RenderedReferenceDeck:
-        original_path = self.save_reference_file(file, project_id)
-        pdf_path = self.convert_to_pdf_if_needed(original_path)
-        rendered = self.render_pdf_pages(
-            pdf_path,
-            self._reference_dir(project_id) / "pages",
-        )
-        rendered.original_path = original_path
-        return rendered
-
     def prepare_reference_deck_from_path(
         self, source_path: str | Path, project_id: str
     ) -> RenderedReferenceDeck:

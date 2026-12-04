@@ -38,12 +38,9 @@ from services.credit_service import (
 )
 from services.harness_generation_service import clear_harness_artifacts, enhance_project_context, ensure_page_visual_plans, is_harness_project
 from services.harness_skills import list_scenario_pack_ids, normalize_pack_id
-from services.task_manager import (
-    task_manager,
-    generate_descriptions_task,
-    generate_images_task,
-    process_ppt_renovation_task
-)
+from services.task_manager import task_manager
+from services.tasks.generation import generate_descriptions_task, generate_images_task
+from services.tasks.renovation import process_ppt_renovation_task
 from utils import (
     success_response, error_response, not_found, bad_request,
     parse_page_ids_from_body, get_filtered_pages, allowed_file
@@ -547,18 +544,6 @@ def delete_project(project_id):
         if not project:
             return not_found('Project')
         
-        # Serialize with editable conversion submission/publication. Deleting its
-        # task would strand the reservation and let a worker recreate deleted files.
-        db.session.execute(db.update(Project).where(Project.id == project_id).values(updated_at=Project.updated_at))
-        if Task.query.filter_by(project_id=project_id, task_type='GENERATE_EDITOR_DOCUMENT').filter(Task.status.in_(['PENDING', 'PROCESSING'])).first():
-            db.session.rollback()
-            return error_response('EDITOR_GENERATION_ACTIVE', '可编辑 PPT 正在转换，请等待任务结束后再删除项目', 409)
-
-        # Editor snapshots have restrictive FKs; delete only this authorized
-        # project's rows in the same transaction as its existing ORM cascades.
-        from models.editor_document import EditorDocument, EditorRevision
-        EditorRevision.query.filter_by(project_id=project_id).delete(synchronize_session=False)
-        EditorDocument.query.filter_by(project_id=project_id).delete(synchronize_session=False)
         # Preserve billing history when deleting a project that has paid tasks.
         # Only detach references; never delete/rewrite amounts or user ownership.
         from models import CreditLedger
@@ -572,6 +557,10 @@ def delete_project(project_id):
                 entry.legacy_task_id = entry.legacy_task_id or entry.task_id
                 entry.task_id = None
         db.session.flush()
+        # Materials that other projects' pages still use move to the shared library.
+        from services.page_asset_service import release_materials_before_project_delete
+        release_materials_before_project_delete(project_id, FileService(current_app.config['UPLOAD_FOLDER']))
+        db.session.expire(project, ['materials'])
         db.session.delete(project)
         db.session.commit()
 
@@ -1730,7 +1719,7 @@ def create_ppt_renovation_project():
                 logger.warning(f"Could not normalize PDF aspect ratio ({pdf_page_width}x{pdf_page_height}): {e}, keeping default 16:9")
 
         # Create Page records with initial images
-        from services.task_manager import save_image_with_version
+        from services.tasks.common import save_image_with_version
         from PIL import Image as PILImage
 
         pages_list = []

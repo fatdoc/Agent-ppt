@@ -49,7 +49,24 @@ export interface Material {
   prompt?: string;
   original_filename?: string;
   source_filename?: string;
-  name?: string;
+  name?: string | null;
+  kind?: AssetKind | null;
+  used_pages?: number;           // 被几页引用（仅列表接口返回）
+  project_title?: string | null; // 所属项目名（仅列表接口返回）
+}
+
+// 素材类型
+export type AssetKind = 'person' | 'object' | 'photo' | 'logo' | 'chart' | 'other';
+
+// 本页素材的用途：必须出现 / 可选参考 / 风格参考
+export type AssetRole = 'must' | 'optional' | 'style';
+
+// 本页素材
+export interface PageAsset {
+  material_id: string;
+  role: AssetRole;
+  note: string;
+  material: Material | null;
 }
 
 // 页面
@@ -60,6 +77,7 @@ export interface Page {
   part?: string; // 章节名
   outline_content: OutlineContent | null;
   description_content?: DescriptionContent;
+  assets?: PageAsset[]; // 本页素材，顺序即传给图片模型的顺序
   narration_text?: string; // TTS 旁白文本
   generated_image_url?: string; // 后端返回 generated_image_url
   generated_image_path?: string; // 前端使用的别名

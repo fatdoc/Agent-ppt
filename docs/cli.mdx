@@ -61,6 +61,7 @@ Environment variable mapping:
 ```bash
 BANANA_CLI_BASE_URL=http://localhost:5000
 BANANA_CLI_ACCESS_CODE=your-code
+BANANA_API_KEY=lt_live_xxx  # required when login is enabled; create one in Settings
 BANANA_CLI_POLL_INTERVAL=3
 BANANA_CLI_REQUEST_TIMEOUT=60
 BANANA_CLI_CONTINUE_ON_ERROR=true
@@ -202,9 +203,6 @@ banana-cli exports pdf --project-id <id> --output ./slides.pdf
 
 # Export images
 banana-cli exports images --project-id <id>
-
-# Export editable PPTX (waits for completion by default)
-banana-cli exports editable-pptx --project-id <id> --output ./editable.pptx --max-depth 2
 ```
 
 `--output` specifies a local download path; if omitted, the server-side download URL is returned. `--filename` only sets the filename generated on the server side.
@@ -326,7 +324,7 @@ Supports JSONL and CSV formats. Each line defines one generation task.
 | `idea_prompt` | Yes* | Topic description (required when creation_type=idea) |
 | `language` | No | `zh`, `en`, `ja`, `auto` |
 | `use_template` | No | Whether to use template for image generation, default `true` |
-| `export.formats` | Yes | Export format list: `pptx`, `pdf`, `images`, `editable_pptx` |
+| `export.formats` | Yes | Export format list: `pptx`, `pdf`, `images` |
 | `reference_files` | No | List of absolute paths to reference files |
 | `material_files` | No | List of absolute paths to material files |
 | `template_image_path` | No | Absolute path to template image |
@@ -401,7 +399,7 @@ banana-cli run jobs --file batch.jsonl --report report.json --state-file state.j
 
 1. **Backend must be running**: The CLI calls the backend API over HTTP -- ensure the backend is started before use
 2. **File paths must be absolute**: All `--file`, `--image` parameters require absolute paths
-3. **Waits for completion by default**: Async tasks such as description generation, image generation, and editable export wait for completion and show progress by default. Pass `--no-wait` to return the task_id immediately, then use `tasks wait` to poll manually
+3. **Waits for completion by default**: Async tasks such as description generation and image generation wait for completion and show progress by default. Pass `--no-wait` to return the task_id immediately, then use `tasks wait` to poll manually
 4. **Interruptible and resumable**: `--wait` and `tasks wait` can be interrupted with Ctrl+C at any time. The backend task is unaffected -- you can resume waiting with the same task_id
 5. **`--pages` is a hint**: `--pages` is passed as a hint to the AI; the actual number of generated pages may differ. When there is a mismatch, the CLI prints a notice to stderr
 6. **Progress output**: While waiting for a task, progress information is written to stderr (format: `[PROGRESS] stage status completed/total`) and does not interfere with JSON output on stdout

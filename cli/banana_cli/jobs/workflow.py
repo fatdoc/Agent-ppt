@@ -438,58 +438,6 @@ def execute_exports(
             )
             continue
 
-        if fmt == "editable_pptx":
-            body: dict[str, Any] = {
-                "max_depth": job.export.editable_max_depth,
-                "max_workers": job.export.editable_max_workers,
-            }
-            if job.export.page_ids:
-                body["page_ids"] = job.export.page_ids
-            if job.export.filename_prefix:
-                body["filename"] = f"{job.export.filename_prefix}_editable.pptx"
-
-            export_resp = api.post(f"/api/projects/{project_id}/export/editable-pptx", json_data=body)
-            task_id = export_resp.get("data", {}).get("task_id")
-            if not task_id:
-                raise TaskError("Editable export response missing task_id", details=export_resp)
-            _emit_progress(
-                progress_callback,
-                {
-                    "event": "task_started",
-                    "project_id": project_id,
-                    "task_id": task_id,
-                    "task_type": "EXPORT_EDITABLE_PPTX",
-                    "stage": "EXPORT_EDITABLE_PPTX",
-                },
-            )
-
-            final_task = wait_task(
-                api,
-                project_id,
-                task_id,
-                timeout_sec=timeout_sec,
-                poll_interval=poll_interval,
-                progress_callback=progress_callback,
-            )
-            tasks.append(TaskRecord(task_id=task_id, type="EXPORT_EDITABLE_PPTX", status="COMPLETED"))
-
-            progress = final_task.get("progress") or {}
-            dl = progress.get("download_url")
-            if not dl:
-                raise TaskError("Editable export completed without download_url", details=final_task)
-            abs_url = _absolutize(api, dl)
-            artifacts.append(ArtifactRecord(format="editable_pptx", download_url=abs_url))
-            _emit_progress(
-                progress_callback,
-                {
-                    "event": "artifact_ready",
-                    "project_id": project_id,
-                    "format": "editable_pptx",
-                    "download_url": abs_url,
-                },
-            )
-            continue
-
         raise TaskError(f"Unsupported export format: {fmt}")
 
     return artifacts

@@ -93,23 +93,6 @@ def delete_template(project_id):
         return error_response('SERVER_ERROR', str(e), 500)
 
 
-@template_bp.route('/templates', methods=['GET'])
-def get_system_templates():
-    """
-    GET /api/templates - Get system preset templates
-    
-    Note: This is a placeholder for future implementation
-    """
-    # TODO: Implement system templates
-    templates = []
-    
-    return success_response({
-        'templates': templates
-    })
-
-
-# ========== User Template Endpoints ==========
-
 @user_template_bp.route('', methods=['POST'])
 def upload_user_template():
     """

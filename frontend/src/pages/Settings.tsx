@@ -318,6 +318,7 @@ const settingsI18n = {
 };
 import { Button, Input, Card, Loading, useToast, useConfirm } from '@/components/shared';
 import { ApiKeyManagement } from '@/components/settings/ApiKeyManagement';
+import { CreditsPanel } from '@/components/settings/CreditsPanel';
 import * as api from '@/api/endpoints';
 import type { OutputLanguage } from '@/api/endpoints';
 import { OUTPUT_LANGUAGE_OPTIONS } from '@/api/endpoints';
@@ -1575,6 +1576,9 @@ export const Settings: React.FC = () => {
       {ConfirmDialog}
       <div className="space-y-6">
         {/* 开放 API 密钥仅属于当前登录账号，不跟随管理员代配用户 */}
+        {/* 积分余额与兑换码同样只针对当前登录账号 */}
+        {!isManagingOtherUser && <CreditsPanel isAdmin={isAdmin} />}
+
         {!isManagingOtherUser && <ApiKeyManagement />}
 
         {/* 管理员：选择要管理的用户 */}

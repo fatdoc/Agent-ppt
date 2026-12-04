@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Check, Clock3, Copy, KeyRound, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
+import { Bot, BookOpen, Check, Clock3, Copy, KeyRound, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/endpoints';
-import type { ApiKeyRecord } from '@/api/endpoints';
+import type { ApiKeyRecord, ApiKeyScope } from '@/api/endpoints';
 import { Button, useConfirm, useToast } from '@/components/shared';
 import { useT } from '@/hooks/useT';
 
@@ -12,12 +12,22 @@ const apiKeyI18n = {
   zh: {
     apiKeys: {
       title: '开放 API 密钥',
-      description: '用于服务端调用“已有大纲 → 逐页描述 → 图片”链路。密钥继承当前账号的模型配置和积分账户。',
+      description: '让本地 Agent（通过 MCP）、脚本或服务端调用平台：创建演示、修改逐页内容、指定每页的图、生成和导出。密钥使用当前账号的模型配置和积分。',
       docs: '查看 API 文档',
       createTitle: '创建密钥',
       nameLabel: '密钥名称',
       namePlaceholder: '例如：测试环境、内部自动化',
       expiryLabel: '有效期',
+      scopeLabel: '权限',
+      scopeRead: '只读：查看项目和导出',
+      scopeEdit: '编辑：还能修改页面和图片，不花积分',
+      scopeGenerate: '生成：还能调用 AI，会花积分',
+      scopeShort: { 'ppt:read': '只读', 'ppt:edit': '编辑', 'ppt:generate': '生成' },
+      mcpTitle: '接入本地 Agent',
+      mcpDescription: '在仓库根目录运行下面的命令，把平台加到 Claude Code。其他支持 MCP 的客户端可以用下面的 JSON 配置。',
+      mcpPathHint: '把 {{path}} 换成本项目在你电脑上的路径。',
+      copyCommand: '复制命令',
+      copyJson: '复制 JSON',
       never: '永不过期',
       days: '{{days}} 天',
       create: '创建密钥',
@@ -56,12 +66,22 @@ const apiKeyI18n = {
   en: {
     apiKeys: {
       title: 'Public API keys',
-      description: 'Server-side credentials for the existing outline → slide descriptions → images workflow. Keys use this account\'s model configuration and credit balance.',
+      description: 'Let a local agent (over MCP), scripts or servers use the platform: create decks, edit pages, assign images, generate and export. Keys use this account\'s model configuration and credits.',
       docs: 'View API docs',
       createTitle: 'Create a key',
       nameLabel: 'Key name',
       namePlaceholder: 'For example: Staging or Internal automation',
       expiryLabel: 'Expiration',
+      scopeLabel: 'Scope',
+      scopeRead: 'Read: view projects and exports',
+      scopeEdit: 'Edit: also change pages and images, no credits',
+      scopeGenerate: 'Generate: also run AI, spends credits',
+      scopeShort: { 'ppt:read': 'Read', 'ppt:edit': 'Edit', 'ppt:generate': 'Generate' },
+      mcpTitle: 'Connect a local agent',
+      mcpDescription: 'Run this from the repository root to add the platform to Claude Code. Other MCP clients can use the JSON below.',
+      mcpPathHint: 'Replace {{path}} with where this project lives on your computer.',
+      copyCommand: 'Copy command',
+      copyJson: 'Copy JSON',
       never: 'Never expires',
       days: '{{days}} days',
       create: 'Create key',
@@ -100,6 +120,25 @@ const apiKeyI18n = {
 };
 
 const EXPIRY_OPTIONS = [0, 30, 90, 365];
+const SCOPES: ApiKeyScope[] = ['ppt:read', 'ppt:edit', 'ppt:generate'];
+const SCOPE_TEXT: Record<ApiKeyScope, string> = {
+  'ppt:read': 'apiKeys.scopeRead', 'ppt:edit': 'apiKeys.scopeEdit', 'ppt:generate': 'apiKeys.scopeGenerate',
+};
+const PROJECT_PATH = '/path/to/banana-slides';
+
+/** 本地 Agent 的 MCP 配置。浏览器拿不到项目在磁盘上的路径，留占位让用户替换。 */
+const mcpSetup = (key: string, baseUrl: string) => ({
+  command: `claude mcp add banana-slides --env BANANA_CLI_BASE_URL=${baseUrl} --env BANANA_API_KEY=${key} -- uv run --directory ${PROJECT_PATH} banana-mcp`,
+  json: JSON.stringify({
+    mcpServers: {
+      'banana-slides': {
+        command: 'uv',
+        args: ['run', '--directory', PROJECT_PATH, 'banana-mcp'],
+        env: { BANANA_CLI_BASE_URL: baseUrl, BANANA_API_KEY: key },
+      },
+    },
+  }, null, 2),
+});
 
 const errorMessage = (error: unknown, fallback: string) => {
   const candidate = error as {
@@ -118,6 +157,8 @@ export const ApiKeyManagement: React.FC = () => {
   const [keys, setKeys] = useState<ApiKeyRecord[]>([]);
   const [name, setName] = useState('');
   const [expiryDays, setExpiryDays] = useState(0);
+  const [scope, setScope] = useState<ApiKeyScope>('ppt:edit');
+  const [copiedSetup, setCopiedSetup] = useState<'command' | 'json' | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isCreating, setIsCreating] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -163,7 +204,7 @@ export const ApiKeyManagement: React.FC = () => {
     setCreatedSecret(null);
     setCopied(false);
     try {
-      const response = await api.createApiKey(trimmedName, expiryDays || undefined);
+      const response = await api.createApiKey(trimmedName, expiryDays || undefined, scope);
       if (!response.data?.key || !response.data.api_key) {
         throw new Error(t('apiKeys.createFailed'));
       }
@@ -188,6 +229,19 @@ export const ApiKeyManagement: React.FC = () => {
       show({ message: t('apiKeys.copyFailed'), type: 'error' });
     }
   };
+
+  const copySetup = async (kind: 'command' | 'json', text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedSetup(kind);
+      window.setTimeout(() => setCopiedSetup(null), 1800);
+    } catch {
+      show({ message: t('apiKeys.copyFailed'), type: 'error' });
+    }
+  };
+
+  const scopeName = (value: string) => t(`apiKeys.scopeShort.${value}`) === `apiKeys.scopeShort.${value}` ? value : t(`apiKeys.scopeShort.${value}`);
+  const setup = createdSecret ? mcpSetup(createdSecret.key, window.location.origin) : null;
 
   const handleRevoke = (item: ApiKeyRecord) => {
     confirm(
@@ -255,7 +309,7 @@ export const ApiKeyManagement: React.FC = () => {
       </div>
 
       <div className="px-5 py-5 md:px-6">
-        <form onSubmit={handleCreate} className="grid gap-3 md:grid-cols-[minmax(0,1fr)_160px_auto] md:items-end">
+        <form onSubmit={handleCreate} className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_140px_auto] md:items-end">
           <label className="block">
             <span className="mb-2 block text-sm font-medium text-gray-700 dark:text-foreground-secondary">{t('apiKeys.nameLabel')}</span>
             <input
@@ -266,6 +320,16 @@ export const ApiKeyManagement: React.FC = () => {
               placeholder={t('apiKeys.namePlaceholder')}
               className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-border-primary dark:bg-background-primary dark:text-foreground-primary"
             />
+          </label>
+          <label className="block">
+            <span className="mb-2 block text-sm font-medium text-gray-700 dark:text-foreground-secondary">{t('apiKeys.scopeLabel')}</span>
+            <select
+              value={scope}
+              onChange={(event) => setScope(event.target.value as ApiKeyScope)}
+              className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-border-primary dark:bg-background-primary dark:text-foreground-primary"
+            >
+              {SCOPES.map((value) => <option key={value} value={value}>{t(SCOPE_TEXT[value])}</option>)}
+            </select>
           </label>
           <label className="block">
             <span className="mb-2 block text-sm font-medium text-gray-700 dark:text-foreground-secondary">{t('apiKeys.expiryLabel')}</span>
@@ -326,6 +390,30 @@ export const ApiKeyManagement: React.FC = () => {
                 {copied ? t('apiKeys.copied') : t('apiKeys.copy')}
               </Button>
             </div>
+            {setup && (
+              <div className="mt-4 border-t border-emerald-200 pt-4 dark:border-emerald-900/60">
+                <h4 className="flex items-center gap-1.5 text-sm font-semibold text-emerald-950 dark:text-emerald-100">
+                  <Bot size={16} />{t('apiKeys.mcpTitle')}
+                </h4>
+                <p className="mt-1 text-xs leading-5 text-emerald-800 dark:text-emerald-200">
+                  {t('apiKeys.mcpDescription')} {t('apiKeys.mcpPathHint', { path: PROJECT_PATH })}
+                </p>
+                {([['command', setup.command], ['json', setup.json]] as const).map(([kind, text]) => (
+                  <div key={kind} className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-start">
+                    <pre data-testid={`mcp-${kind}`} className="min-w-0 flex-1 overflow-x-auto whitespace-pre rounded-md bg-gray-950 px-3 py-2.5 font-mono text-xs text-emerald-200">{text}</pre>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      icon={copiedSetup === kind ? <Check size={16} /> : <Copy size={16} />}
+                      onClick={() => void copySetup(kind, text)}
+                    >
+                      {copiedSetup === kind ? t('apiKeys.copied') : t(kind === 'command' ? 'apiKeys.copyCommand' : 'apiKeys.copyJson')}
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
             <button
               type="button"
               onClick={() => setCreatedSecret(null)}
@@ -363,7 +451,7 @@ export const ApiKeyManagement: React.FC = () => {
                           {status.label}
                         </span>
                         <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-600 dark:bg-background-hover dark:text-foreground-secondary">
-                          {t('apiKeys.scope')}: {item.scopes.join(', ')}
+                          {t('apiKeys.scope')}: {item.scopes.map(scopeName).join(', ')}
                         </span>
                       </div>
                       <code className="mt-1.5 block truncate font-mono text-xs text-gray-600 dark:text-foreground-secondary">{item.prefix}…</code>

@@ -18,6 +18,7 @@ from tenacity import (
     stop_after_attempt,
     wait_exponential,
 )
+from utils.description_fields import split_description_fields, DEFAULT_DESCRIPTION_FIELDS
 from .prompts import (
     get_outline_generation_prompt,
     get_outline_parsing_prompt,
@@ -582,44 +583,8 @@ class AIService:
     
     @staticmethod
     def _parse_extra_fields(text: str, field_names: list) -> tuple:
-        """
-        从描述文本中解析额外字段，返回 (cleaned_text, extra_fields_dict)。
-
-        遍历 field_names，按出现顺序依次提取每个字段的内容。
-        两个相邻字段之间的文本属于前一个字段。
-        """
-        if not field_names:
-            return text, {}
-
-        extra_fields = {}
-        # 找到所有字段在文本中的起始位置
-        positions = []
-        for name in field_names:
-            match = re.search(rf'\n{re.escape(name)}[：:]\s*', text)
-            if match:
-                positions.append((match.start(), match.end(), name))
-
-        if not positions:
-            return text, {}
-
-        # 按位置排序
-        positions.sort(key=lambda x: x[0])
-
-        # 提取每个字段的值
-        for i, (start, end, name) in enumerate(positions):
-            if i + 1 < len(positions):
-                value = text[end:positions[i + 1][0]].strip()
-            else:
-                value = text[end:].strip()
-            # 清理 HTML 注释标记
-            value = re.sub(r'<!--.*?-->', '', value).strip()
-            if value:
-                extra_fields[name] = value
-
-        # 清理后的描述文本（截取到第一个字段之前）
-        cleaned_text = text[:positions[0][0]].strip()
-
-        return cleaned_text, extra_fields
+        """Extract structured fields, keeping speaker notes outside slide copy."""
+        return split_description_fields(re.sub(r'<!--.*?-->', '', text), field_names)
 
     @staticmethod
     def _get_extra_field_names() -> list:
@@ -630,7 +595,7 @@ class AIService:
             return settings.get_description_extra_fields()
         except Exception:
             logger.warning("Failed to get extra field names from settings", exc_info=True)
-            return ['视觉元素', '视觉焦点', '排版布局', '演讲者备注']
+            return list(DEFAULT_DESCRIPTION_FIELDS)
 
     def generate_page_description(self, project_context: ProjectContext, outline: List[Dict],
                                  page_outline: Dict, page_index: int, language='zh',
@@ -696,20 +661,17 @@ class AIService:
             extra_fields=extra_field_names,
         )
 
-        # Build regex pattern to detect any configured extra field header
-        field_pattern = self._build_extra_field_pattern(extra_field_names)
-
         actual_budget = self._get_text_thinking_budget()
         buffer = ""
         page_index = -1
         current_lines: list = []
-        current_field: Optional[str] = None  # None = description, str = field name
-        extra_fields: Dict[str, str] = {}
         stream_complete = False
 
         def _build_page_result():
             """Build result dict from accumulated state."""
-            desc_text = "\n".join(current_lines).strip()
+            desc_text, extra_fields = self._parse_extra_fields(
+                "\n".join(current_lines).strip(), extra_field_names
+            )
             result: Dict = {
                 'page_index': page_index,
                 'description_text': desc_text,
@@ -719,13 +681,11 @@ class AIService:
             return result
 
         def _reset_page_state():
-            nonlocal current_lines, current_field, extra_fields
+            nonlocal current_lines
             current_lines = []
-            current_field = None
-            extra_fields = {}
 
         def _process_line(line: str, stripped: str):
-            nonlocal page_index, current_field, stream_complete
+            nonlocal page_index, stream_complete
 
             if stripped == '<!-- BEGIN -->':
                 if page_index < 0:
@@ -737,35 +697,14 @@ class AIService:
                 return 'continue'
 
             if stripped == '<!-- PAGE_END -->':
-                if page_index >= 0 and (current_lines or extra_fields):
+                if page_index >= 0 and current_lines:
                     return 'yield_page'
                 return 'continue'
 
             if page_index < 0:
                 return 'continue'
 
-            # Check for extra field header
-            if field_pattern:
-                field_match = field_pattern.match(stripped)
-                if field_match:
-                    field_name = field_match.group(1)
-                    current_field = field_name
-                    value = field_match.group(2).strip()
-                    if value:
-                        extra_fields[field_name] = value
-                    return 'continue'
-
-            if not stripped:
-                return 'continue'
-
-            if current_field:
-                # Append to current extra field (multi-line)
-                if current_field in extra_fields:
-                    extra_fields[current_field] += "\n" + stripped
-                else:
-                    extra_fields[current_field] = stripped
-            else:
-                current_lines.append(line.rstrip())
+            current_lines.append(line.rstrip())
             return 'continue'
 
         for chunk in self.text_provider.generate_text_stream(prompt, thinking_budget=actual_budget):
@@ -824,6 +763,7 @@ class AIService:
                             has_material_images: bool = False,
                             extra_requirements: Optional[str] = None,
                             language='zh',
+                            material_images_note: Optional[str] = None,
                             has_template: bool = True,
                             aspect_ratio: str = "16:9",
                             visual_guidance: Optional[Dict] = None) -> str:
@@ -861,6 +801,7 @@ class AIService:
             outline_text=outline_text,
             current_section=current_section,
             has_material_images=has_material_images,
+            material_images_note=material_images_note,
             extra_requirements=extra_requirements,
             language=language,
             has_template=has_template,

@@ -8,11 +8,8 @@ body:
       label: Deployment Method / 部署方式
       description: Where did you encounter this issue? / 你在哪里遇到了这个问题？
       options:
-        - Demo Website / 在线 Demo (bananaslides.online)
-        - Docker Compose (docker-compose.yml)
-        - Docker Compose with Pre-built Images (docker-compose.prod.yml)
         - Local Development / 本地开发 (uv + npm)
-        - Cloud Platform / 云平台部署 (雨云等)
+        - Self-built Docker Images / 自建 Docker 镜像
         - Other / 其他
     validations:
       required: true

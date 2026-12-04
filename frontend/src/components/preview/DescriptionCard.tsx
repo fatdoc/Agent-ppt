@@ -6,6 +6,7 @@ import { Card, ContextualStatusBadge, Button, Modal, Skeleton, Markdown, Materia
 import { MarkdownTextarea, type MarkdownTextareaRef } from '@/components/shared/MarkdownTextarea';
 import { useDescriptionGeneratingState } from '@/hooks/useGeneratingState';
 import type { Page, DescriptionContent, Material } from '@/types';
+import { isPrivateDescriptionField } from '@/config/descriptionFields';
 
 // DescriptionCard 组件自包含翻译
 const descriptionCardI18n = {
@@ -18,7 +19,7 @@ const descriptionCardI18n = {
       descriptionPlaceholder: "输入页面描述, 可包含页面文字、素材、排版设计等信息，支持粘贴图片",
       coverPage: "封面",
       coverPageTooltip: "第一页为封面页，默认保持简洁风格",
-      notInImagePrompt: "不影响图片生成"
+      notInImagePrompt: "独立保存，不传入图片生成"
     }
   },
   en: {
@@ -204,7 +205,7 @@ export const DescriptionCard: React.FC<DescriptionCardProps> = React.memo(({
                 if (!value) return null;
                 const FIELD_ICONS: Record<string, typeof Tag> = { '视觉元素': Image, '视觉焦点': Focus, '排版布局': Layout, '演讲者备注': MessageSquare };
                 const FieldIcon = FIELD_ICONS[name] || Tag;
-                const notInImagePrompt = imagePromptFields && !imagePromptFields.includes(name);
+                const notInImagePrompt = isPrivateDescriptionField(name) || (imagePromptFields && !imagePromptFields.includes(name));
                 return (
                   <div key={name} className="mt-3 pt-3 border-t border-gray-100 dark:border-border-primary">
                     <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-foreground-tertiary mb-1">

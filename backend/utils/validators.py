@@ -83,7 +83,6 @@ TASK_STATUSES = {
 TASK_TYPES = {
     'GENERATE_DESCRIPTIONS',
     'GENERATE_IMAGES',
-    'EXPORT_EDITABLE_PPTX'
 }
 
 
@@ -95,16 +94,6 @@ def validate_project_status(status: str) -> bool:
 def validate_page_status(status: str) -> bool:
     """Validate page status"""
     return status in PAGE_STATUSES
-
-
-def validate_task_status(status: str) -> bool:
-    """Validate task status"""
-    return status in TASK_STATUSES
-
-
-def validate_task_type(task_type: str) -> bool:
-    """Validate task type"""
-    return task_type in TASK_TYPES
 
 
 def allowed_file(filename: str, allowed_extensions: Set[str]) -> bool:

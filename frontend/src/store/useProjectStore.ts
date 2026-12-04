@@ -1,8 +1,9 @@
 import { create } from 'zustand';
 import type { GenerationMode, HarnessTemplate, NoThinkOptions, Project, VisualStrategy } from '@/types';
 import * as api from '@/api/endpoints';
-import { debounce, normalizeProject, normalizeErrorMessage } from '@/utils';
+import { normalizeProject, normalizeErrorMessage } from '@/utils';
 import { devLog } from '@/utils/logger';
+import { pollTaskStatus } from '@/utils/pollTask';
 import { getT } from '@/utils/i18nHelper';
 
 const storeI18n = {
@@ -35,7 +36,6 @@ const storeI18n = {
       editImageFailed: '编辑图片失败',
       exportLinkFailed: '导出链接获取失败',
       exportFailed: '导出失败',
-      exportEditableFailed: '导出可编辑PPTX失败',
     }
   },
   en: {
@@ -67,7 +67,6 @@ const storeI18n = {
       editImageFailed: 'Failed to edit image',
       exportLinkFailed: 'Failed to get export link',
       exportFailed: 'Export failed',
-      exportEditableFailed: 'Failed to export editable PPTX',
     }
   }
 };
@@ -94,6 +93,7 @@ interface ProjectState {
   activeTaskId: string | null;
   taskProgress: { total: number; completed: number } | null;
   error: string | null;
+  pageSaveError: string | null; // 最近一次页面自动保存失败的原因
   // 每个页面的生成任务ID映射 (pageId -> taskId)
   pageGeneratingTasks: Record<string, string>;
   // 警告消息
@@ -115,6 +115,8 @@ interface ProjectState {
   // 页面操作
   updatePageLocal: (pageId: string, data: any) => void;
   saveAllPages: () => Promise<void>;
+  /** 立即提交还在等待的页面改动；全部保存成功返回 true */
+  flushPageEdits: () => Promise<boolean>;
   reorderPages: (newOrder: string[]) => Promise<void>;
   addNewPage: () => Promise<void>;
   deletePageById: (pageId: string) => Promise<void>;
@@ -145,53 +147,113 @@ interface ProjectState {
   // 导出
   exportPPTX: (pageIds?: string[]) => Promise<void>;
   exportPDF: (pageIds?: string[]) => Promise<void>;
-  exportEditablePPTX: (filename?: string, pageIds?: string[]) => Promise<void>;
 }
 
 export const useProjectStore = create<ProjectState>((set, get) => {
-  // 防抖的API更新函数（在store内部定义，以便访问syncProject）
-const debouncedUpdatePage = debounce(
-  async (projectId: string, pageId: string, data: any) => {
-      try {
-    const promises: Promise<any>[] = [];
+  // 页面改动的自动保存：每页各自防抖，同一页的多次改动合并后一起提交。
+  // 还没保存成功的改动会在 syncProject 时盖回去，避免被服务器上的旧数据冲掉。
+  const PAGE_SAVE_DELAY = 1000;
+  interface PendingPageEdit {
+    projectId: string;
+    data: Record<string, any>;
+    timer: ReturnType<typeof setTimeout> | null;
+  }
+  const pendingEdits = new Map<string, PendingPageEdit>();
+  const savingEdits = new Map<string, { data: Record<string, any>; done: Promise<boolean> }>();
 
-    // 如果更新的是 description_content，使用专门的端点
-    if (data.description_content) {
-      promises.push(api.updatePageDescription(projectId, pageId, data.description_content));
+  // 提交一页的改动。各字段独立成败，返回没成功的部分：
+  // retry 是网络或服务器故障，值得重试；rejected 是服务器明确拒绝，重试也没用
+  const sendPageEdit = async (projectId: string, pageId: string, data: Record<string, any>) => {
+    const { description_content, outline_content, assets, ...rest } = data;
+    const requests: Array<{ part: Record<string, any>; send: () => Promise<any> }> = [];
+    if (description_content) {
+      requests.push({ part: { description_content }, send: () => api.updatePageDescription(projectId, pageId, description_content) });
+    }
+    if (outline_content) {
+      requests.push({ part: { outline_content }, send: () => api.updatePageOutline(projectId, pageId, outline_content) });
+    }
+    if (assets) {
+      requests.push({ part: { assets }, send: () => api.updatePageAssets(projectId, pageId, assets) });
+    }
+    if (Object.keys(rest).length > 0) {
+      requests.push({ part: rest, send: () => api.updatePage(projectId, pageId, rest) });
     }
 
-    // 如果更新的是 outline_content，使用专门的端点
-    if (data.outline_content) {
-      promises.push(api.updatePageOutline(projectId, pageId, data.outline_content));
-    }
+    const results = await Promise.allSettled(requests.map(({ send }) => send()));
+    const retry: Record<string, any> = {};
+    let error: any = null;
+    results.forEach((result, index) => {
+      if (result.status === 'fulfilled') return;
+      error = result.reason;
+      const status = result.reason?.response?.status;
+      const rejected = status >= 400 && status < 500 && ![401, 408, 429].includes(status);
+      if (!rejected) Object.assign(retry, requests[index].part);
+    });
+    return { retry, error };
+  };
 
-    // 如果更新的是 part 字段，使用通用端点
-    if ('part' in data) {
-      promises.push(api.updatePage(projectId, pageId, { part: data.part }));
+  /** 提交一页等待中的改动，期间有任何一次保存失败就返回 false */
+  const flushPageEdit = async (pageId: string): Promise<boolean> => {
+    let ok = true;
+    // 同一页的保存按顺序进行，避免先发的请求后到，盖掉新内容
+    while (savingEdits.has(pageId)) {
+      ok = (await savingEdits.get(pageId)!.done) && ok;
     }
+    const edit = pendingEdits.get(pageId);
+    if (!edit) return ok;
+    if (edit.timer) clearTimeout(edit.timer);
+    pendingEdits.delete(pageId);
 
-    // 如果没有特定的内容更新，使用通用端点
-    if (promises.length === 0) {
-      await api.updatePage(projectId, pageId, data);
-    } else {
-      // 并行执行所有更新请求
-      await Promise.all(promises);
-    }
-        
-        // API调用成功后，同步项目状态以更新updated_at
-        // 图片生成期间 poll 已在 2s 同步，跳过以避免并发竞态
-        const { syncProject, pageGeneratingTasks } = get();
-        if (Object.keys(pageGeneratingTasks).length === 0) {
-          await syncProject(projectId);
-        }
-      } catch (error: any) {
+    const done = (async () => {
+      const { retry, error } = await sendPageEdit(edit.projectId, pageId, edit.data);
+      if (error) {
         console.error('保存页面失败:', error);
-        // 可以在这里添加错误提示，但为了避免频繁提示，暂时只记录日志
-        // 如果需要，可以通过事件系统或toast通知用户
-    }
-  },
-  1000
-);
+        set({ pageSaveError: error?.response?.data?.error?.message || error?.message || t('store.requestFailed') });
+      }
+      const willRetry = Object.keys(retry).length > 0;
+      if (willRetry) {
+        // 留着等下次编辑或离开页面前重试；期间较新的改动优先
+        const newer = pendingEdits.get(pageId);
+        pendingEdits.set(pageId, {
+          projectId: edit.projectId,
+          data: { ...retry, ...newer?.data },
+          timer: newer?.timer ?? null,
+        });
+      }
+      savingEdits.delete(pageId);
+      // 同步以更新 updated_at。图片生成期间轮询已在同步，跳过以避免并发竞态
+      const { syncProject, pageGeneratingTasks, currentProject } = get();
+      if (!willRetry && currentProject?.id === edit.projectId && Object.keys(pageGeneratingTasks).length === 0) {
+        await syncProject(edit.projectId);
+      }
+      return !error;
+    })();
+    // 上面的函数在第一个 await 处让出，此时登记还来得及
+    savingEdits.set(pageId, { data: edit.data, done });
+    return (await done) && ok;
+  };
+
+  const queuePageEdit = (projectId: string, pageId: string, data: Record<string, any>) => {
+    const existing = pendingEdits.get(pageId);
+    if (existing?.timer) clearTimeout(existing.timer);
+    pendingEdits.set(pageId, {
+      projectId,
+      data: { ...existing?.data, ...data },
+      timer: setTimeout(() => { void flushPageEdit(pageId); }, PAGE_SAVE_DELAY),
+    });
+  };
+
+  const withUnsavedEdits = (project: Project): Project => {
+    if (pendingEdits.size === 0 && savingEdits.size === 0) return project;
+    return {
+      ...project,
+      pages: project.pages.map((page) => {
+        const saving = page.id ? savingEdits.get(page.id)?.data : undefined;
+        const pending = page.id ? pendingEdits.get(page.id)?.data : undefined;
+        return saving || pending ? { ...page, ...saving, ...pending } : page;
+      }),
+    };
+  };
 
   return {
   // 初始状态
@@ -200,6 +262,7 @@ const debouncedUpdatePage = debounce(
   activeTaskId: null,
   taskProgress: null,
   error: null,
+  pageSaveError: null,
   pageGeneratingTasks: {},
   warningMessage: null,
   isOutlineStreaming: false,
@@ -371,7 +434,7 @@ const debouncedUpdatePage = debounce(
     try {
       const response = await api.getProject(targetProjectId);
       if (response.data) {
-        const project = normalizeProject(response.data);
+        const project = withUnsavedEdits(normalizeProject(response.data));
         devLog('[syncProject] 同步项目数据:', {
           projectId: project.id,
           pagesCount: project.pages?.length || 0,
@@ -440,20 +503,21 @@ const debouncedUpdatePage = debounce(
     });
 
     // 防抖后调用API
-    debouncedUpdatePage(projectIdOf(currentProject), pageId, data);
+    queuePageEdit(projectIdOf(currentProject), pageId, data);
   },
 
-  // 立即保存所有页面的更改（用于保存按钮）
-  // 等待防抖完成，然后同步项目状态以确保updated_at更新
+  // 立即保存所有页面的更改（用于保存按钮），再同步项目以更新 updated_at
   saveAllPages: async () => {
     const { currentProject } = get();
     if (!currentProject) return;
-
-    // 等待防抖延迟时间（1秒）+ 额外时间确保API调用完成
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    
-    // 同步项目状态，这会从后端获取最新的updated_at
+    await get().flushPageEdits();
     await get().syncProject(currentProject.id);
+  },
+
+  flushPageEdits: async () => {
+    const ids = new Set([...pendingEdits.keys(), ...savingEdits.keys()]);
+    const results = await Promise.all([...ids].map(flushPageEdit));
+    return results.every(Boolean);
   },
 
   // 重新排序页面
@@ -552,16 +616,11 @@ const debouncedUpdatePage = debounce(
     }
     const projectId = currentProject.id!;
 
-    const poll = async () => {
-      try {
+    const handle = pollTaskStatus({
+      projectId,
+      taskId,
+      onTask: async (task) => {
         devLog(`[轮询] 查询任务状态: ${taskId}`);
-        const response = await api.getTaskStatus(projectId, taskId);
-        const task = response.data;
-        
-        if (!task) {
-          console.warn('[轮询] 响应中没有任务数据');
-          return;
-        }
 
         // 更新进度
         if (task.progress) {
@@ -573,24 +632,6 @@ const debouncedUpdatePage = debounce(
         // 检查任务状态
         if (task.status === 'COMPLETED') {
           devLog(`[轮询] Task ${taskId} 已完成，刷新项目数据`);
-          
-          // 如果是导出可编辑PPTX任务，检查是否有下载链接
-          if (task.task_type === 'EXPORT_EDITABLE_PPTX' && task.progress) {
-            const progress = typeof task.progress === 'string' 
-              ? JSON.parse(task.progress) 
-              : task.progress;
-            
-            const downloadUrl = progress?.download_url;
-            if (downloadUrl) {
-              devLog('[导出可编辑PPTX] 从任务响应中获取下载链接:', downloadUrl);
-              // 延迟一下，确保状态更新完成后再打开下载链接
-              setTimeout(() => {
-                window.open(downloadUrl, '_blank');
-              }, 500);
-            } else {
-              console.warn('[导出可编辑PPTX] 任务完成但没有下载链接');
-            }
-          }
           
           set({ 
             activeTaskId: null, 
@@ -610,7 +651,7 @@ const debouncedUpdatePage = debounce(
         } else if (task.status === 'PENDING' || task.status === 'PROCESSING') {
           // 继续轮询（PENDING 或 PROCESSING）
           devLog(`[轮询] Task ${taskId} 处理中，2秒后继续轮询...`);
-          setTimeout(poll, 2000);
+          return true;
         } else {
           // 未知状态，停止轮询
           console.warn(`[轮询] Task ${taskId} 未知状态: ${task.status}，停止轮询`);
@@ -621,17 +662,24 @@ const debouncedUpdatePage = debounce(
             isGlobalLoading: false
           });
         }
-      } catch (error: any) {
+        return false;
+      },
+      onMissing: () => {
+        console.warn('[轮询] 响应中没有任务数据');
+        return false;
+      },
+      onError: async (error: any) => {
         console.error('任务轮询错误:', error);
         set({ 
           error: normalizeErrorMessage(error.message || t('store.taskQueryFailed')),
           activeTaskId: null,
           isGlobalLoading: false
         });
-      }
-    };
+        return false;
+      },
+    });
 
-    await poll();
+    await handle.firstTick;
   },
 
   // 生成大纲（同步操作，不需要轮询）
@@ -906,11 +954,11 @@ const debouncedUpdatePage = debounce(
         }
 
         let pollErrors = 0;
-        const pollAndSync = async () => {
-          try {
-            const taskResponse = await api.getTaskStatus(projectId, taskId);
-            const task = taskResponse.data;
-
+        pollTaskStatus({
+          projectId,
+          taskId,
+          initialDelayMs: 2000,
+          onTask: async (task) => {
             if (task) {
               if (task.progress) {
                 set({ taskProgress: task.progress });
@@ -929,10 +977,12 @@ const debouncedUpdatePage = debounce(
                 });
                 await get().syncProject();
               } else if (task.status === 'PENDING' || task.status === 'PROCESSING') {
-                setTimeout(pollAndSync, 2000);
+                return true;
               }
             }
-          } catch (error: any) {
+            return false;
+          },
+          onError: async (error: any) => {
             console.error('[生成描述] 轮询错误:', error);
             pollErrors++;
             if (pollErrors >= 10) {
@@ -943,14 +993,13 @@ const debouncedUpdatePage = debounce(
                 error: normalizeErrorMessage(error.message || t('store.generateDescTimeout'))
               });
               await get().syncProject();
-              return;
+              return false;
             }
             await get().syncProject();
-            setTimeout(pollAndSync, 2000);
-          }
-        };
+            return true;
+          },
+        });
 
-        setTimeout(pollAndSync, 2000);
 
       } catch (error: any) {
         console.error('[生成描述] 启动任务失败:', error);
@@ -1105,16 +1154,11 @@ const debouncedUpdatePage = debounce(
     }
     const projectId = currentProject.id!;
 
-    const poll = async () => {
-      try {
-        const response = await api.getTaskStatus(projectId, taskId);
-        const task = response.data;
-        
-        if (!task) {
-          console.warn('[批量轮询] 响应中没有任务数据');
-          return;
-        }
-
+    // 开始轮询（不 await，立即返回让 UI 继续响应）
+    pollTaskStatus({
+      projectId,
+      taskId,
+      onTask: async (task) => {
         devLog(`[批量轮询] Task ${taskId} 状态: ${task.status}`, task.progress);
 
         // 检查任务状态
@@ -1214,7 +1258,7 @@ const debouncedUpdatePage = debounce(
           }
 
           devLog(`[批量轮询] Task ${taskId} 处理中，2秒后继续轮询...`);
-          setTimeout(poll, 2000);
+          return true;
         } else {
           // 未知状态，停止轮询
           console.warn(`[批量轮询] Task ${taskId} 未知状态: ${task.status}，停止轮询`);
@@ -1227,7 +1271,13 @@ const debouncedUpdatePage = debounce(
           });
           set({ pageGeneratingTasks: newTasks });
         }
-      } catch (error: any) {
+        return false;
+      },
+      onMissing: () => {
+        console.warn('[批量轮询] 响应中没有任务数据');
+        return false;
+      },
+      onError: async (error: any) => {
         console.error('[批量轮询] 轮询错误:', error);
         // 清除所有相关页面的任务记录
         const { pageGeneratingTasks } = get();
@@ -1238,11 +1288,9 @@ const debouncedUpdatePage = debounce(
           }
         });
         set({ pageGeneratingTasks: newTasks });
-      }
-    };
-
-    // 开始轮询（不 await，立即返回让 UI 继续响应）
-    poll();
+        return false;
+      },
+    });
   },
 
   // 编辑页面图片（异步）
@@ -1336,19 +1384,4 @@ const debouncedUpdatePage = debounce(
     }
   },
 
-  // 导出可编辑PPTX（异步任务）
-  exportEditablePPTX: async (filename?: string, pageIds?: string[]) => {
-    const { currentProject, startAsyncTask } = get();
-    if (!currentProject) return;
-
-    try {
-      devLog('[导出可编辑PPTX] 启动异步导出任务...');
-      // startAsyncTask 中的 pollTask 会在任务完成时自动处理下载
-      await startAsyncTask(() => api.exportEditablePPTX(projectIdOf(currentProject), filename, pageIds));
-      devLog('[导出可编辑PPTX] 异步任务完成');
-    } catch (error: any) {
-      console.error('[导出可编辑PPTX] 导出失败:', error);
-      set({ error: error.message || t('store.exportEditableFailed') });
-    }
-  },
 };});

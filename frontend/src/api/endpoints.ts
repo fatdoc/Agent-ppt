@@ -1,5 +1,5 @@
 import { apiClient, getAuthHeaders } from './client';
-import type { Project, Task, ApiResponse, CreateProjectRequest, Page, CreditAccount, CreditEstimate, CreditLedgerEntry, GenerationMode, HarnessTemplate, Material } from '@/types';
+import type { Project, Task, ApiResponse, CreateProjectRequest, Page, CreditAccount, CreditEstimate, CreditLedgerEntry, GenerationMode, HarnessTemplate, Material, AssetKind, PageAsset } from '@/types';
 import type { Settings } from '../types/index';
 
 export type { Material } from '@/types';
@@ -25,11 +25,6 @@ export interface AgentModeDeckVersion {
 
 export const createAgentModePlan = async (data: AgentModeCreatePlanRequest): Promise<ApiResponse<AgentModeDeckVersion>> => {
   const response = await apiClient.post<ApiResponse<AgentModeDeckVersion>>('/api/agent-mode/plans', data);
-  return response.data;
-};
-
-export const getAgentModePlan = async (projectId: string, deckVersionId: string): Promise<ApiResponse<AgentModeDeckVersion>> => {
-  const response = await apiClient.get<ApiResponse<AgentModeDeckVersion>>(`/api/agent-mode/projects/${projectId}/deck-versions/${deckVersionId}`);
   return response.data;
 };
 
@@ -127,13 +122,17 @@ export interface CreatedApiKey {
   warning: string;
 }
 
+/** API 密钥权限，后者包含前者：只读 < 编辑 < 生成（会花积分） */
+export type ApiKeyScope = 'ppt:read' | 'ppt:edit' | 'ppt:generate';
+
 export const createApiKey = async (
   name: string,
-  expiresInDays?: number
+  expiresInDays?: number,
+  scope: ApiKeyScope = 'ppt:edit'
 ): Promise<ApiResponse<CreatedApiKey>> => {
   const response = await apiClient.post<ApiResponse<CreatedApiKey>>('/api/api-keys', {
     name,
-    scopes: ['ppt:generate'],
+    scopes: [scope],
     ...(expiresInDays ? { expires_in_days: expiresInDays } : {}),
   });
   return response.data;
@@ -149,19 +148,6 @@ export const revokeApiKey = async (apiKeyId: string): Promise<ApiResponse<{ api_
   return response.data;
 };
 
-export const getMyCredits = async (): Promise<ApiResponse<{
-  account: CreditAccount;
-  recent_entries: CreditLedgerEntry[];
-  pricing: Record<string, any>;
-}>> => {
-  const response = await apiClient.get<ApiResponse<{
-    account: CreditAccount;
-    recent_entries: CreditLedgerEntry[];
-    pricing: Record<string, any>;
-  }>>('/api/credits/me');
-  return response.data;
-};
-
 export const estimateCredits = async (data: {
   operation: string;
   project_id?: string;
@@ -171,6 +157,60 @@ export const estimateCredits = async (data: {
   text?: string;
 }): Promise<ApiResponse<{ estimate: CreditEstimate }>> => {
   const response = await apiClient.post<ApiResponse<{ estimate: CreditEstimate }>>('/api/credits/estimate', data);
+  return response.data;
+};
+
+export const getMyCredits = async (): Promise<ApiResponse<{
+  account: CreditAccount;
+  recent_entries: CreditLedgerEntry[];
+}>> => {
+  const response = await apiClient.get<ApiResponse<{
+    account: CreditAccount;
+    recent_entries: CreditLedgerEntry[];
+  }>>('/api/credits/me');
+  return response.data;
+};
+
+export interface RedeemCodeRecord {
+  id: string;
+  code: string;
+  amount: number;
+  max_uses: number;
+  used_count: number;
+  disabled: boolean;
+  status: 'active' | 'used_up' | 'expired' | 'disabled';
+  note?: string | null;
+  expires_at?: string | null;
+  created_at?: string | null;
+}
+
+/** 使用兑换码充值积分 */
+export const redeemCreditCode = async (code: string): Promise<ApiResponse<{ amount: number; account: CreditAccount }>> => {
+  const response = await apiClient.post<ApiResponse<{ amount: number; account: CreditAccount }>>('/api/credits/redeem', { code });
+  return response.data;
+};
+
+/** 管理员：列出兑换码 */
+export const listRedeemCodes = async (): Promise<ApiResponse<{ codes: RedeemCodeRecord[] }>> => {
+  const response = await apiClient.get<ApiResponse<{ codes: RedeemCodeRecord[] }>>('/api/credits/redeem-codes');
+  return response.data;
+};
+
+/** 管理员：批量生成兑换码 */
+export const createRedeemCodes = async (data: {
+  amount: number;
+  count?: number;
+  max_uses?: number;
+  expires_in_days?: number;
+  note?: string;
+}): Promise<ApiResponse<{ codes: RedeemCodeRecord[] }>> => {
+  const response = await apiClient.post<ApiResponse<{ codes: RedeemCodeRecord[] }>>('/api/credits/redeem-codes', data);
+  return response.data;
+};
+
+/** 管理员：停用兑换码 */
+export const disableRedeemCode = async (codeId: string): Promise<ApiResponse<{ code: RedeemCodeRecord }>> => {
+  const response = await apiClient.post<ApiResponse<{ code: RedeemCodeRecord }>>(`/api/credits/redeem-codes/${codeId}/disable`);
   return response.data;
 };
 
@@ -615,23 +655,6 @@ export const generateImages = async (projectId: string, language?: OutputLanguag
 };
 
 /**
- * 生成单页图片
- */
-export const generatePageImage = async (
-  projectId: string,
-  pageId: string,
-  forceRegenerate: boolean = false,
-  language?: OutputLanguage
-): Promise<ApiResponse> => {
-  const lang = language || await getStoredOutputLanguage();
-  const response = await apiClient.post<ApiResponse>(
-    `/api/projects/${projectId}/pages/${pageId}/generate/image`,
-    { force_regenerate: forceRegenerate, language: lang }
-  );
-  return response.data;
-};
-
-/**
  * 编辑图片（自然语言修改）
  */
 export const editPageImage = async (
@@ -895,26 +918,6 @@ export const exportImages = async (
 };
 
 /**
- * 导出为可编辑PPTX（异步任务）
- * @param projectId 项目ID
- * @param filename 可选的文件名
- * @param pageIds 可选的页面ID列表，如果不提供则导出所有页面
- */
-export const exportEditablePPTX = async (
-  projectId: string,
-  filename?: string,
-  pageIds?: string[]
-): Promise<ApiResponse<{ task_id: string; credit_estimate?: CreditEstimate }>> => {
-  const response = await apiClient.post<
-    ApiResponse<{ task_id: string; credit_estimate?: CreditEstimate }>
-  >(`/api/projects/${projectId}/export/editable-pptx`, {
-    filename,
-    page_ids: pageIds
-  });
-  return response.data;
-};
-
-/**
  * 列出项目已导出的文件
  */
 export const listExports = async (
@@ -977,39 +980,6 @@ export const exportVideo = async (
 };
 
 // ===== 素材生成 =====
-
-/**
- * 生成单张素材图片（不绑定具体页面）
- * 现在返回异步任务ID，需要通过getTaskStatus轮询获取结果
- */
-export const generateMaterialImage = async (
-  projectId: string,
-  prompt: string,
-  refImage?: File | null,
-  extraImages?: File[],
-  aspectRatio?: string
-): Promise<ApiResponse<{ task_id: string; status: string }>> => {
-  const formData = new FormData();
-  formData.append('prompt', prompt);
-  if (aspectRatio) {
-    formData.append('aspect_ratio', aspectRatio);
-  }
-  if (refImage) {
-    formData.append('ref_image', refImage);
-  }
-
-  if (extraImages && extraImages.length > 0) {
-    extraImages.forEach((file) => {
-      formData.append('extra_images', file);
-    });
-  }
-
-  const response = await apiClient.post<ApiResponse<{ task_id: string; status: string }>>(
-    `/api/projects/${projectId}/materials/generate`,
-    formData
-  );
-  return response.data;
-};
 
 export type MaterialProcessOperation =
   | 'generate'
@@ -1131,6 +1101,32 @@ export const uploadMaterial = async (
   }
 
   const response = await apiClient.post<ApiResponse<Material & { caption?: string }>>(url, formData);
+  return response.data;
+};
+
+/**
+ * 替换一页的素材（顺序即传给图片模型的顺序）
+ */
+export const updatePageAssets = async (
+  projectId: string,
+  pageId: string,
+  assets: Pick<PageAsset, 'material_id' | 'role' | 'note'>[]
+): Promise<ApiResponse<{ assets: PageAsset[] }>> => {
+  const response = await apiClient.put<ApiResponse<{ assets: PageAsset[] }>>(
+    `/api/projects/${projectId}/pages/${pageId}/assets`,
+    { assets: assets.map(({ material_id, role, note }) => ({ material_id, role, note })) }
+  );
+  return response.data;
+};
+
+/**
+ * 修改素材的名称、类型或归属（project_id 为 null 表示通用）
+ */
+export const updateMaterial = async (
+  materialId: string,
+  data: { name?: string | null; kind?: AssetKind | null; project_id?: string | null }
+): Promise<ApiResponse<Material>> => {
+  const response = await apiClient.patch<ApiResponse<Material>>(`/api/materials/${materialId}`, data);
   return response.data;
 };
 
@@ -1410,20 +1406,6 @@ export const OUTPUT_LANGUAGE_OPTIONS: OutputLanguageOption[] = [
 ];
 
 /**
- * 获取默认输出语言设置（从服务器环境变量读取）
- *
- * 注意：这只返回服务器配置的默认语言。
- * 实际的语言选择应由前端在 sessionStorage 中管理，
- * 并在每次生成请求时通过 language 参数传递。
- */
-export const getDefaultOutputLanguage = async (): Promise<ApiResponse<{ language: OutputLanguage }>> => {
-  const response = await apiClient.get<ApiResponse<{ language: OutputLanguage }>>(
-    '/api/output-language'
-  );
-  return response.data;
-};
-
-/**
  * 从后端 Settings 获取用户的输出语言偏好
  * 如果获取失败，返回默认值 'zh'
  */
@@ -1554,26 +1536,10 @@ export const getOpenAIOAuthStatus = async (): Promise<ApiResponse<{ connected: b
 };
 
 /**
- * OpenAI OAuth: list available models
- */
-export const getOpenAIOAuthModels = async (): Promise<ApiResponse<{ models: string[] }>> => {
-  const response = await apiClient.get<ApiResponse<{ models: string[] }>>('/api/settings/openai-oauth/models');
-  return response.data;
-};
-
-/**
  * 手动提交 OAuth 回调 URL（端口 1455 不可用时的兜底）
  */
 export const submitOAuthManualCallback = async (callbackUrl: string): Promise<ApiResponse<{ message: string; account_id: string | null }>> => {
   const response = await apiClient.post<ApiResponse<{ message: string; account_id: string | null }>>('/api/settings/openai-oauth/manual-callback', { callback_url: callbackUrl });
-  return response.data;
-};
-
-/**
- * 验证 API key 是否可用
- */
-export const verifyApiKey = async (): Promise<ApiResponse<{ available: boolean; message: string }>> => {
-  const response = await apiClient.post<ApiResponse<{ available: boolean; message: string }>>('/api/settings/verify');
   return response.data;
 };
 

@@ -29,6 +29,13 @@ def _load_module(rel_path: str, module_name: str):
     spec = importlib.util.spec_from_file_location(module_name, path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules[module_name] = mod
+    # Also bind it on an already-imported parent package. On Python 3.10,
+    # mock.patch('a.b.c.X') resolves 'a.b.c' by attribute lookup, so without
+    # this it would patch a stale copy and miss the module tests now use.
+    parent_name, _, child = module_name.rpartition('.')
+    parent = sys.modules.get(parent_name)
+    if parent is not None:
+        setattr(parent, child, mod)
     spec.loader.exec_module(mod)
     return mod
 

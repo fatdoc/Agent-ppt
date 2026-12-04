@@ -109,7 +109,8 @@ describe('ApiKeyManagement', () => {
     fireEvent.click(screen.getByRole('button', { name: '创建密钥' }));
 
     expect(await screen.findByText('lt_live_abc.one-time-secret')).toBeInTheDocument();
-    expect(api.createApiKey).toHaveBeenCalledWith('生产服务', undefined);
+    expect(api.createApiKey).toHaveBeenCalledWith('生产服务', undefined, 'ppt:edit');
+    expect(screen.getByTestId('mcp-command').textContent).toContain('BANANA_API_KEY=lt_live_abc.one-time-secret');
     expect(screen.getByText('请立即保存这个密钥')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '复制' }));

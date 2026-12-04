@@ -16,6 +16,7 @@ from utils import (
     parse_page_ids_from_query, parse_page_ids_from_body, get_filtered_pages
 )
 from utils.auth import current_user_id, owned_project_or_404
+from utils.export_filename import pptx_filename
 from services import ExportService, FileService
 from services.credit_service import (
     InsufficientCredits,
@@ -140,10 +141,7 @@ def export_pptx(project_id):
         # Determine export directory and filename
         exports_dir = file_service._get_exports_dir(project_id)
 
-        # Get filename from query params or use default
-        filename = secure_filename(request.args.get('filename', f'presentation_{project_id}.pptx'))
-        if not filename.endswith('.pptx'):
-            filename += '.pptx'
+        filename = pptx_filename(project, request.args.get('filename'))
 
         output_path = os.path.join(exports_dir, filename)
 
@@ -309,171 +307,6 @@ def export_images(project_id):
         return error_response('SERVER_ERROR', str(e), 500)
 
 
-@export_bp.route('/<project_id>/export/editable-pptx', methods=['POST'])
-def export_editable_pptx(project_id):
-    """
-    POST /api/projects/{project_id}/export/editable-pptx - 导出可编辑PPTX（异步）
-    
-    使用递归分析方法（支持任意尺寸、递归子图分析）
-    
-    这个端点创建一个异步任务来执行以下操作：
-    1. 递归分析图片（支持任意尺寸和分辨率）
-    2. 转换为PDF并上传MinerU识别
-    3. 提取元素bbox和生成clean background（inpainting）
-    4. 递归处理图片/图表中的子元素
-    5. 创建可编辑PPTX
-    
-    Request body (JSON):
-        {
-            "filename": "optional_custom_name.pptx",
-            "page_ids": ["id1", "id2"],  // 可选，要导出的页面ID列表（不提供则导出所有）
-            "max_depth": 1,      // 可选，递归深度（默认1=不递归，2=递归一层）
-            "max_workers": 4     // 可选，并发数（默认4）
-        }
-    
-    Returns:
-        JSON with task_id, e.g.
-        {
-            "success": true,
-            "data": {
-                "task_id": "uuid-here",
-                "method": "recursive_analysis",
-                "max_depth": 2,
-                "max_workers": 4
-            },
-            "message": "Export task created"
-        }
-    
-    轮询 /api/projects/{project_id}/tasks/{task_id} 获取进度和下载链接
-    """
-    try:
-        project = owned_project_or_404(project_id)
-        
-        if not project:
-            return not_found('Project')
-        
-        # Get parameters from request body
-        data = request.get_json() or {}
-        
-        # Get page_ids from request body and fetch filtered pages
-        selected_page_ids = parse_page_ids_from_body(data)
-        pages = get_filtered_pages(project_id, selected_page_ids if selected_page_ids else None)
-        
-        if not pages:
-            return bad_request("No pages found for project")
-        
-        # Check if pages have generated images
-        has_images = any(page.generated_image_path for page in pages)
-        if not has_images:
-            return bad_request("No generated images found for project")
-        
-        # Get parameters from request body
-        data = request.get_json() or {}
-        filename = data.get('filename', f'presentation_editable_{project_id}.pptx')
-        if not filename.endswith('.pptx'):
-            filename += '.pptx'
-        
-        # 递归分析参数
-        # max_depth 语义：1=只处理表层不递归，2=递归一层（处理图片/图表中的子元素）
-        max_depth = data.get('max_depth', 1)  # 默认不递归，与测试脚本一致
-        max_workers = data.get('max_workers', 4)
-        
-        # Validate parameters
-        # max_depth >= 1: 至少处理表层元素
-        if not isinstance(max_depth, int) or max_depth < 1 or max_depth > 5:
-            return bad_request("max_depth must be an integer between 1 and 5")
-        
-        if not isinstance(max_workers, int) or max_workers < 1 or max_workers > 16:
-            return bad_request("max_workers must be an integer between 1 and 16")
-
-        # Capture the authenticated user's providers now and pass the concrete
-        # service into the background job. This prevents a later request from
-        # another account changing global Flask model settings mid-export.
-        caption_ai_service = create_ai_service()
-        
-        # Create task record
-        estimate = estimate_operation('editable_export', page_count=len(pages))
-        task = Task(
-            user_id=current_user_id(),
-            project_id=project_id,
-            task_type='EXPORT_EDITABLE_PPTX',
-            status='PENDING'
-        )
-        db.session.add(task)
-        db.session.flush()
-        reserve_credits(
-            user_id=current_user_id(),
-            amount=estimate.amount,
-            operation=estimate.operation,
-            project_id=project_id,
-            task_id=task.id,
-            metadata={**estimate.details, 'endpoint': 'export_editable_pptx'},
-        )
-        attach_task_credit_progress(task, estimate)
-        db.session.commit()
-        
-        logger.info(f"Created export task {task.id} for project {project_id} (recursive analysis: depth={max_depth}, workers={max_workers})")
-        
-        # Get services
-        from services.file_service import FileService
-        from services.task_manager import task_manager, export_editable_pptx_with_recursive_analysis_task
-        
-        file_service = FileService(current_app.config['UPLOAD_FOLDER'])
-        
-        # Get Flask app instance for background task
-        app = current_app._get_current_object()
-        
-        # 读取项目的导出设置
-        export_extractor_method = project.export_extractor_method or 'hybrid'
-        export_inpaint_method = project.export_inpaint_method or 'hybrid'
-        enable_icon_subject_extraction = (
-            True if project.enable_icon_subject_extraction is None
-            else bool(project.enable_icon_subject_extraction)
-        )
-        logger.info(
-            f"Export settings: extractor={export_extractor_method}, "
-            f"inpaint={export_inpaint_method}, "
-            f"icon_subject_extraction={enable_icon_subject_extraction}"
-        )
-
-        # 使用递归分析任务；图片识别服务在当前用户请求中固定下来。
-        task_manager.submit_task(
-            task.id,
-            export_editable_pptx_with_recursive_analysis_task,
-            project_id=project_id,
-            filename=filename,
-            file_service=file_service,
-            page_ids=selected_page_ids if selected_page_ids else None,
-            max_depth=max_depth,
-            max_workers=max_workers,
-            export_extractor_method=export_extractor_method,
-            export_inpaint_method=export_inpaint_method,
-            enable_icon_subject_extraction=enable_icon_subject_extraction,
-            caption_ai_service=caption_ai_service,
-            app=app
-        )
-        
-        logger.info(f"Submitted recursive export task {task.id} to task manager")
-        
-        return success_response(
-            data={
-                "task_id": task.id,
-                "method": "recursive_analysis",
-                "max_depth": max_depth,
-                "max_workers": max_workers,
-                "credit_estimate": estimate.to_dict(),
-            },
-            message="Export task created (using recursive analysis)"
-        )
-    
-    except InsufficientCredits as e:
-        db.session.rollback()
-        return _credit_error_response(e)
-    except Exception as e:
-        logger.exception("Error creating export task")
-        return error_response('SERVER_ERROR', str(e), 500)
-
-
 @export_bp.route('/<project_id>/export/video', methods=['POST'])
 def export_video(project_id):
     """
@@ -558,7 +391,8 @@ def export_video(project_id):
 
         # 提交后台任务
         from services.file_service import FileService
-        from services.task_manager import task_manager, export_video_task
+        from services.task_manager import task_manager
+        from services.tasks.video_export import export_video_task
 
         file_service = FileService(current_app.config['UPLOAD_FOLDER'])
         app = current_app._get_current_object()

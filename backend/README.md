@@ -171,17 +171,13 @@ uv run python app.py
 
 使用方法：
 ```python
-from services.inpainting_service import InpaintingService, remove_regions
+from services.inpainting_service import InpaintingService
 from PIL import Image
 
-# 方式1：使用服务类
 service = InpaintingService()
 image = Image.open('original.png')
 bboxes = [(100, 100, 200, 200), (300, 150, 400, 250)]  # 要消除的区域
 result = service.remove_regions_by_bboxes(image, bboxes)
-
-# 方式2：使用便捷函数
-result = remove_regions(image, bboxes, expand_pixels=5)
 ```
 
 ### 5. 数据持久化

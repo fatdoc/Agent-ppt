@@ -23,14 +23,14 @@ from .task import Task
 from .user_template import UserTemplate
 from .page_image_version import PageImageVersion
 from .material import Material
+from .page_asset import PageAsset
 from .reference_file import ReferenceFile
 from .settings import Settings
 from .user_style_template import UserStyleTemplate
-from .credit import CreditAccount, CreditLedger
+from .credit import CreditAccount, CreditLedger, CreditRedeemCode, CreditRedemption
 from .api_key import ApiKey
 from .public_ppt_generation import PublicPptGeneration
 from .file_artifact import FileArtifact
-from .project_template_asset import ProjectTemplateAsset
 from .agent_mode import (
     AgentRun,
     AgentStep,
@@ -44,10 +44,9 @@ from .agent_mode import (
 
 __all__ = [
     'db', 'User', 'Project', 'Page', 'Task', 'UserTemplate', 'PageImageVersion',
-    'Material', 'ReferenceFile', 'Settings', 'UserStyleTemplate', 'CreditAccount',
-    'CreditLedger', 'AgentRun', 'AgentStep', 'AgentToolCall', 'DeckVersion',
+    'Material', 'PageAsset', 'ReferenceFile', 'Settings', 'UserStyleTemplate', 'CreditAccount',
+    'CreditLedger', 'CreditRedeemCode', 'CreditRedemption', 'AgentRun', 'AgentStep', 'AgentToolCall', 'DeckVersion',
     'DeckVisualSystem', 'GenerationJob', 'PageVisualPlan', 'SlideVersion',
-    'ApiKey', 'PublicPptGeneration', 'FileArtifact', 'ProjectTemplateAsset'
+    'ApiKey', 'PublicPptGeneration', 'FileArtifact'
 ]
 
-from .editor_document import EditorDocument, EditorRevision

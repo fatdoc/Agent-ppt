@@ -17,8 +17,10 @@ from .errors import HTTPError, IOErrorCLI
 class APIClient:
     """Simple API client with unified response handling and retries."""
 
-    def __init__(self, config: CLIConfig):
+    def __init__(self, config: CLIConfig, transport: httpx.BaseTransport | None = None):
         self.config = config
+        # 测试时注入，直接调用进程内的 Flask 应用
+        self.transport = transport
 
     def _build_url(self, path_or_url: str) -> str:
         if path_or_url.startswith(("http://", "https://")):
@@ -30,6 +32,9 @@ class APIClient:
         maybe_api = "/api/" in path_or_url or path_or_url.startswith("/api/")
         if maybe_api and self.config.access_code:
             headers["X-Access-Code"] = self.config.access_code
+        # 密钥只发给配置的平台地址，绝不带到其他网址
+        if self.config.api_key and self._build_url(path_or_url).startswith(self.config.base_url + "/"):
+            headers["Authorization"] = f"Bearer {self.config.api_key}"
         if extra:
             headers.update(extra)
         return headers
@@ -58,7 +63,7 @@ class APIClient:
 
         for attempt in range(1, retries + 1):
             try:
-                with httpx.Client(timeout=timeout_sec) as client:
+                with httpx.Client(timeout=timeout_sec, transport=self.transport) as client:
                     response = client.request(
                         method=method.upper(),
                         url=url,
@@ -110,7 +115,7 @@ class APIClient:
                 if attempt >= retries:
                     raise HTTPError(
                         f"Network error calling {url}: {exc}",
-                        details={"url": url, "config": asdict(self.config)},
+                        details={"url": url, "config": self._safe_config()},
                     ) from exc
                 time.sleep(backoff)
                 backoff *= 2
@@ -118,6 +123,14 @@ class APIClient:
         if last_exc:
             raise HTTPError(str(last_exc))
         raise HTTPError(f"Request failed: {method} {url}")
+
+    def _safe_config(self) -> dict[str, Any]:
+        """Config for error details, with secrets masked."""
+        data = asdict(self.config)
+        for key in ("api_key", "access_code"):
+            if data.get(key):
+                data[key] = "***"
+        return data
 
     @staticmethod
     def _http_error(response: httpx.Response, url: str, payload: dict[str, Any] | None = None) -> HTTPError:

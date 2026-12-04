@@ -49,7 +49,6 @@
 | `GET` | `/api/projects/{project_id}/export/pptx` | `banana-cli exports pptx` | P1 |
 | `GET` | `/api/projects/{project_id}/export/pdf` | `banana-cli exports pdf` | P1 |
 | `GET` | `/api/projects/{project_id}/export/images` | `banana-cli exports images` | P1 |
-| `POST` | `/api/projects/{project_id}/export/editable-pptx` | `banana-cli exports editable-pptx` | P1 |
 | `POST` | `/api/reference-files/upload` | `banana-cli refs upload` | P1 |
 | `GET` | `/api/reference-files/project/{project_id}` | `banana-cli refs list` | P1 |
 | `GET` | `/api/reference-files/{file_id}` | `banana-cli refs get` | P1 |
@@ -113,7 +112,7 @@ banana-cli workflows outline|descriptions|images|full ...
 banana-cli tasks status|wait --project-id <id> --task-id <id>
 banana-cli pages create|update|delete|set-outline|set-description|gen-description|gen-image|edit-image|versions|set-current|regenerate-renovation ...
 banana-cli templates upload|delete ...
-banana-cli exports pptx|pdf|images|editable-pptx ...
+banana-cli exports pptx|pdf|images ...
 banana-cli refs upload|list|get|parse|associate|dissociate|delete ...
 banana-cli materials list|upload|generate|associate|download|delete ...
 banana-cli settings get|update|reset|verify|test|test-status ...
@@ -178,11 +177,9 @@ banana-cli files fetch --url <download_url> --output <path>
   "reference_files": ["/abs/a.pdf"],
   "material_files": ["/abs/m1.png"],
   "export": {
-    "formats": ["pptx", "pdf", "editable_pptx"],
+    "formats": ["pptx", "pdf"],
     "filename_prefix": "demo",
-    "page_ids": [],
-    "editable_max_depth": 1,
-    "editable_max_workers": 4
+    "page_ids": []
   },
   "policy": {
     "continue_on_error": true,
@@ -218,7 +215,7 @@ job_id,job_type,creation_type,idea_prompt,outline_text,description_text,project_
 
 说明：
 
-1. `export_formats` 为 `;` 分隔值，如 `pptx;pdf;editable_pptx`。
+1. `export_formats` 为 `;` 分隔值，如 `pptx;pdf`。
 2. 复杂字段（如 `policy/export/page_ids/reference_files/material_files`）放入 `options_json`。
 3. 解析规则：先读显式列，再用 `options_json` 合并覆盖。
 
@@ -232,7 +229,7 @@ job_id,job_type,creation_type,idea_prompt,outline_text,description_text,project_
    3. `outline` 需要 `outline_text`。
    4. `descriptions` 需要 `description_text`。
 4. 上传类字段路径必须为绝对路径且文件存在。
-5. `export.formats` 仅允许：`pptx|pdf|images|editable_pptx`。
+5. `export.formats` 仅允许：`pptx|pdf|images`。
 
 ## 5. 配置与鉴权模型（配置文件、环境变量、优先级）
 
@@ -405,12 +402,10 @@ cli/banana_cli/
 3. 异步任务：
    1. 描述生成。
    2. 图片生成。
-   3. 可编辑导出。
 4. 导出链路：
    1. `pptx`。
    2. `pdf`。
    3. `images`。
-   4. `editable_pptx`。
 5. 参考文件与素材：
    1. 上传。
    2. 解析触发与状态跟踪。
@@ -453,7 +448,7 @@ cli/banana_cli/
 ### 10.1 示例：`full_generation` JSONL 行
 
 ```json
-{"job_id":"job-ai-001","job_type":"full_generation","creation_type":"idea","idea_prompt":"生成一份关于 AI Agent 工程实践的 6 页演示文稿","template_image_path":"/Users/chenzixin/projects/banana-slides/assets/test_img.png","template_style":"科技感、深蓝主色、信息密度高","extra_requirements":"每页保持标题可读性，图文比例约 6:4","language":"zh","max_description_workers":5,"max_image_workers":6,"use_template":true,"reference_files":["/Users/chenzixin/projects/banana-slides/docs/quickstart.mdx"],"material_files":[],"export":{"formats":["pptx","pdf","editable_pptx"],"filename_prefix":"ai-agent-practice","page_ids":[],"editable_max_depth":1,"editable_max_workers":4},"policy":{"continue_on_error":true,"timeout_sec":1800}}
+{"job_id":"job-ai-001","job_type":"full_generation","creation_type":"idea","idea_prompt":"生成一份关于 AI Agent 工程实践的 6 页演示文稿","template_image_path":"/Users/chenzixin/projects/banana-slides/assets/test_img.png","template_style":"科技感、深蓝主色、信息密度高","extra_requirements":"每页保持标题可读性，图文比例约 6:4","language":"zh","max_description_workers":5,"max_image_workers":6,"use_template":true,"reference_files":["/Users/chenzixin/projects/banana-slides/docs/quickstart.mdx"],"material_files":[],"export":{"formats":["pptx","pdf"],"filename_prefix":"ai-agent-practice","page_ids":[]},"policy":{"continue_on_error":true,"timeout_sec":1800}}
 ```
 
 ### 10.2 示例：最终报告 JSON
@@ -476,13 +471,11 @@ cli/banana_cli/
       "project_id": "9f2e8d1d-becf-4a58-8fc7-3c3f0b2f3e4b",
       "tasks": [
         {"task_id": "70f8c7ee-2eb0-4ce4-9f85-4b3ace3f8ef2", "type": "GENERATE_DESCRIPTIONS", "status": "COMPLETED"},
-        {"task_id": "7b5cb67e-95f6-4b2a-8f1b-e14e429d15eb", "type": "GENERATE_IMAGES", "status": "COMPLETED"},
-        {"task_id": "8de44d14-e42a-4fd4-b1a7-9c0bf4f18adc", "type": "EXPORT_EDITABLE_PPTX", "status": "COMPLETED"}
+        {"task_id": "7b5cb67e-95f6-4b2a-8f1b-e14e429d15eb", "type": "GENERATE_IMAGES", "status": "COMPLETED"}
       ],
       "artifacts": [
         {"format": "pptx", "download_url": "http://localhost:5000/files/9f2e8d1d-becf-4a58-8fc7-3c3f0b2f3e4b/exports/ai-agent-practice.pptx"},
-        {"format": "pdf", "download_url": "http://localhost:5000/files/9f2e8d1d-becf-4a58-8fc7-3c3f0b2f3e4b/exports/ai-agent-practice.pdf"},
-        {"format": "editable_pptx", "download_url": "http://localhost:5000/files/9f2e8d1d-becf-4a58-8fc7-3c3f0b2f3e4b/exports/ai-agent-practice_editable.pptx"}
+        {"format": "pdf", "download_url": "http://localhost:5000/files/9f2e8d1d-becf-4a58-8fc7-3c3f0b2f3e4b/exports/ai-agent-practice.pdf"}
       ],
       "error": {"code": null, "message": null},
       "duration_sec": 684
