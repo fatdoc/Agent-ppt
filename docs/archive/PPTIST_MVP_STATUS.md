@@ -73,7 +73,7 @@ python scripts/verify_pptist_runtime.py --port 5191 --output /tmp/pptist-qa
 启动命令（分别在三个终端，仓库根目录为起点）：
 
 ```sh
-/Users/docfat/Desktop/work/Project/github/banana-slides/.venv/bin/python scripts/verify_pptist_runtime.py --port 5191 --output /tmp/pptist-qa
+.venv/bin/python scripts/verify_pptist_runtime.py --port 5191 --output /tmp/pptist-qa
 (cd editor-pptist && npm run preview -- --host 127.0.0.1 --port 5188 --strictPort)
 (cd frontend && BACKEND_PORT=5191 FRONTEND_PORT=5190 npm run dev -- --host 127.0.0.1)
 ```

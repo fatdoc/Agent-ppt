@@ -15,7 +15,7 @@ Not enabled: new/copied objects (explicit semantic origin absent), new/copied/de
 
 ## Bridge
 
-`banana-pptist/1`: READY, LOAD_DOCUMENT, DOCUMENT_CHANGED, SAVE_RESULT, REQUEST_EXPORT, ERROR. Exact origin + iframe/parent Window source + random session + protocol version + object envelope + <=4 MiB checks. Host accepts READY once per mounted session, loads once, accepts monotonically increasing change sequences only after handshake. Listeners and debounce timers are removed on unmount. Reload/retry makes a new session; expired-session messages fail. No Provider key is sent.
+`banana-pptist/1`: READY, LOAD_DOCUMENT, DOCUMENT_CHANGED, SAVE_RESULT, REQUEST_EXPORT, ERROR. Exact origin + iframe/parent Window source + random session + protocol version + object envelope + ≤4 MiB checks. Host accepts READY once per mounted session, loads once, accepts monotonically increasing change sequences only after handshake. Listeners and debounce timers are removed on unmount. Reload/retry makes a new session; expired-session messages fail. No Provider key is sent.
 
 Load payload: slides, width, height, revision, asset_options and optional fixture flag. Change: slides and sequence. Save-result: sequence, ok, revision/message. REQUEST_EXPORT flushes rich text and current slides; composition in progress refuses export. Debounced edits are held while composition is active. SAVE_RESULT only announces server-confirmed persistence.
 
