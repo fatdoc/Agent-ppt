@@ -35,6 +35,7 @@ const detailI18n = {
       pptToPptReferencePages: "已识别参考 PDF {{count}} 页",
       renovationFailed: "PDF 解析失败，请返回重试",
       renovationPollFailed: "与服务器通信失败，请检查网络后刷新页面重试",
+      viewGroup: "视图", viewWorkbench: "逐页", viewOverview: "总览", saveFailed: "有改动没有保存成功：{{error}}",
       disabledNextTip: "还有 {{count}} 页缺少描述，请先完成所有页面的描述",
       detailLevel: { label: "详细程度", concise: "精简", default: "默认", detailed: "详细" },
       descSettings: "描述设置",
@@ -92,6 +93,7 @@ const detailI18n = {
       pptToPptReferencePages: "Detected {{count}} reference PDF pages",
       renovationFailed: "PDF parsing failed, please go back and retry",
       renovationPollFailed: "Lost connection to server. Please check your network and refresh the page.",
+      viewGroup: "View", viewWorkbench: "Page by page", viewOverview: "Overview", saveFailed: "Some changes were not saved: {{error}}",
       disabledNextTip: "{{count}} page(s) are missing descriptions. Please complete all page descriptions first",
       detailLevel: { label: "Detail Level", concise: "Concise", default: "Default", detailed: "Detailed" },
       descSettings: "Description Settings",
@@ -136,6 +138,8 @@ const detailI18n = {
 };
 import { Button, Loading, useToast, useConfirm, AiRefineInput, FilePreviewModal, ReferenceFileList, MaterialSelector, ImportMarkdownModal, CreditEstimateBadge } from '@/components/shared';
 import { DescriptionCard } from '@/components/preview/DescriptionCard';
+import { PageWorkbench } from '@/components/workbench/PageWorkbench';
+import { Segmented } from '@/components/workbench/Segmented';
 import { useProjectStore } from '@/store/useProjectStore';
 import { pollTaskStatus } from '@/utils/pollTask';
 import { refineDescriptions, addPage, updateProject, getSettings, updateSettings } from '@/api/endpoints';
@@ -148,6 +152,9 @@ import { exportProjectToMarkdown, parseMarkdownPages } from '@/utils/projectUtil
 //   detailed: [3.5, 5.5, 7.5, 9.5, 11.5],
 // };
 // const DetailLevelIcon: React.FC<{ level: string }> = ({ level }) => ( ... );
+
+type DetailView = 'workbench' | 'overview';
+const DETAIL_VIEW_KEY = 'lantai-detail-view';
 
 const PRESET_EXTRA_FIELDS = new Set(DEFAULT_DESCRIPTION_FIELDS);
 
@@ -225,6 +232,8 @@ export const DetailEditor: React.FC = () => {
     syncProject,
     setError,
     updatePageLocal,
+    flushPageEdits,
+    pageSaveError,
     generateDescriptions,
     generatePageDescription,
     regenerateRenovationPage,
@@ -232,6 +241,22 @@ export const DetailEditor: React.FC = () => {
   const { show, ToastContainer } = useToast();
   const { confirm, ConfirmDialog } = useConfirm();
   const [isAiRefining, setIsAiRefining] = React.useState(false);
+  const [view, setView] = useState<DetailView>(() => {
+    try {
+      return localStorage.getItem(DETAIL_VIEW_KEY) === 'overview' ? 'overview' : 'workbench';
+    } catch { return 'workbench'; }
+  });
+  const changeView = (next: DetailView) => {
+    setView(next);
+    try { localStorage.setItem(DETAIL_VIEW_KEY, next); } catch { /* ignore */ }
+  };
+
+  // 自动保存失败时提示，提示后清掉以便下次还能提示
+  useEffect(() => {
+    if (!pageSaveError) return;
+    show({ message: t('detail.saveFailed', { error: pageSaveError }), type: 'error' });
+    useProjectStore.setState({ pageSaveError: null });
+  }, [pageSaveError, show, t]);
   const [previewFileId, setPreviewFileId] = useState<string | null>(null);
   const [isRenovationProcessing, setIsRenovationProcessing] = useState(false);
   const [renovationProgress, setRenovationProgress] = useState<{
@@ -470,6 +495,7 @@ export const DetailEditor: React.FC = () => {
     );
     
     const executeGenerate = async () => {
+      if (!(await flushPageEdits())) return;
       await generateDescriptions(detailLevel);
     };
     
@@ -494,6 +520,7 @@ export const DetailEditor: React.FC = () => {
     const isRenovation = currentProject.creation_type === 'ppt_renovation';
 
     const executeRegenerate = async () => {
+      if (!(await flushPageEdits())) return;
       try {
         if (isRenovation) {
           await regenerateRenovationPage(pageId);
@@ -538,6 +565,8 @@ export const DetailEditor: React.FC = () => {
     if (!currentProject || !projectId) return;
     
     try {
+      // AI 修改基于服务器上的内容，先把没保存的改动提交上去
+      if (!(await flushPageEdits())) throw new Error(t('detail.messages.refineFailed'));
       const response = await refineDescriptions(projectId, requirement, previousRequirements);
       await syncProject(projectId);
       show({ 
@@ -552,7 +581,7 @@ export const DetailEditor: React.FC = () => {
       show({ message: errorMessage, type: 'error' });
       throw error; // 抛出错误让组件知道失败了
     }
-  }, [currentProject, projectId, syncProject, show, t]);
+  }, [currentProject, projectId, syncProject, flushPageEdits, show, t]);
 
   // 导出页面描述为 Markdown 文件
   const handleExportDescriptions = useCallback(() => {
@@ -641,10 +670,12 @@ export const DetailEditor: React.FC = () => {
       ? renovationProgress?.targetPageCount || 6
       : renovationProgress?.total || 6;
 
+  const showWorkbench = view === 'workbench' && currentProject.pages.length > 0 && !isRenovationProcessing;
+
   return (
-    <div className="app-surface min-h-screen dark:bg-background-primary flex flex-col">
+    <div className={`app-surface min-h-screen dark:bg-background-primary flex flex-col ${showWorkbench ? 'lg:h-dvh lg:overflow-hidden' : ''}`}>
       {/* 顶栏 */}
-      <header className="app-chrome border-b px-3 md:px-6 py-2 md:py-3 flex-shrink-0">
+      <header className="app-chrome border-b px-3 md:px-6 py-2 flex-shrink-0">
         <div className="flex items-center justify-between gap-2 md:gap-4">
           {/* 左侧：Logo 和标题 */}
           <div className="flex items-center gap-2 md:gap-4 flex-shrink-0">
@@ -700,7 +731,10 @@ export const DetailEditor: React.FC = () => {
               variant="primary"
               size="sm"
               icon={<ArrowRight size={16} className="md:w-[18px] md:h-[18px]" />}
-              onClick={() => navigate(`/project/${projectId}/preview`)}
+              onClick={async () => {
+                // 没保存成功就留在这页，避免用旧内容生成图片
+                if (await flushPageEdits()) navigate(`/project/${projectId}/preview`);
+              }}
               disabled={!hasAllDescriptions || isRenovationProcessing}
               title={!hasAllDescriptions && !isRenovationProcessing ? t('detail.disabledNextTip', { count: missingDescCount }) : undefined}
               className="text-xs md:text-sm"
@@ -725,7 +759,7 @@ export const DetailEditor: React.FC = () => {
       </header>
 
       {/* 操作栏 */}
-      <div className="bg-white dark:bg-background-secondary border-b border-gray-200 dark:border-border-primary px-3 md:px-6 py-3 md:py-4 flex-shrink-0">
+      <div className="bg-white dark:bg-background-secondary border-b border-gray-200 dark:border-border-primary px-3 md:px-6 py-1.5 flex-shrink-0">
         {isRenovationProcessing ? (
           <div className="max-w-xl mx-auto">
             <div className="flex items-center justify-between mb-1.5">
@@ -762,12 +796,14 @@ export const DetailEditor: React.FC = () => {
           </div>
         ) : (
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3">
-          <div className="flex items-center gap-2 sm:gap-3 flex-1">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 flex-1">
             <Button
-              variant="primary"
-              icon={<Sparkles size={16} className="md:w-[18px] md:h-[18px]" />}
+              // 描述都齐了以后，主按钮让给“生成图片”
+              variant={hasAllDescriptions ? 'ghost' : 'primary'}
+              size="sm"
+              icon={<Sparkles size={16} />}
               onClick={handleGenerateAll}
-              className="flex-1 sm:flex-initial text-sm md:text-base"
+              className="flex-1 sm:flex-initial whitespace-nowrap"
             >
               {t('detail.batchGenerate')}
             </Button>
@@ -943,10 +979,11 @@ export const DetailEditor: React.FC = () => {
             {/* 导入导出下拉菜单 */}
             <div className="relative" ref={fileMenuRef}>
               <Button
-                variant="secondary"
+                variant="ghost"
+                size="sm"
                 onClick={() => setFileMenuOpen(!fileMenuOpen)}
-                icon={<FileText size={16} className="md:w-[18px] md:h-[18px]" />}
-                className="text-sm md:text-base"
+                icon={<FileText size={16} />}
+                className="whitespace-nowrap"
               >
                 {t('detail.importExport')}
                 <ChevronDown size={14} className={`ml-1 transition-transform duration-200 ${fileMenuOpen ? 'rotate-180' : ''}`} />
@@ -983,6 +1020,17 @@ export const DetailEditor: React.FC = () => {
                 </div>
               )}
             </div>
+            {currentProject.pages.length > 0 && (
+              <Segmented<DetailView>
+                label={t('detail.viewGroup')}
+                value={view}
+                onChange={changeView}
+                options={[
+                  { value: 'workbench', label: t('detail.viewWorkbench') },
+                  { value: 'overview', label: t('detail.viewOverview') },
+                ]}
+              />
+            )}
             <span className="text-xs md:text-sm text-gray-500 dark:text-foreground-tertiary whitespace-nowrap">
               {currentProject.pages.filter((p) => p.description_content).length} /{' '}
               {currentProject.pages.length} {t('detail.pagesCompleted')}
@@ -993,6 +1041,17 @@ export const DetailEditor: React.FC = () => {
       </div>
 
       {/* 主内容区 */}
+      {showWorkbench ? (
+        <PageWorkbench
+          key={currentProject.id}
+          project={currentProject}
+          fieldNames={extraFieldNames}
+          imagePromptFields={imagePromptFields}
+          isAiRefining={isAiRefining}
+          onRegenerate={stableHandleRegeneratePage}
+          showToast={show}
+        />
+      ) : (
       <main className="flex-1 p-3 md:p-6 overflow-y-auto min-h-0">
         <div className="max-w-7xl mx-auto">
           <ReferenceFileList
@@ -1065,6 +1124,7 @@ export const DetailEditor: React.FC = () => {
           )}
         </div>
       </main>
+      )}
       <ToastContainer />
       {ConfirmDialog}
       <FilePreviewModal fileId={previewFileId} onClose={() => setPreviewFileId(null)} />

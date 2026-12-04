@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { GenerationMode, HarnessTemplate, NoThinkOptions, Project, VisualStrategy } from '@/types';
 import * as api from '@/api/endpoints';
-import { debounce, normalizeProject, normalizeErrorMessage } from '@/utils';
+import { normalizeProject, normalizeErrorMessage } from '@/utils';
 import { devLog } from '@/utils/logger';
 import { pollTaskStatus } from '@/utils/pollTask';
 import { getT } from '@/utils/i18nHelper';
@@ -93,6 +93,7 @@ interface ProjectState {
   activeTaskId: string | null;
   taskProgress: { total: number; completed: number } | null;
   error: string | null;
+  pageSaveError: string | null; // 最近一次页面自动保存失败的原因
   // 每个页面的生成任务ID映射 (pageId -> taskId)
   pageGeneratingTasks: Record<string, string>;
   // 警告消息
@@ -114,6 +115,8 @@ interface ProjectState {
   // 页面操作
   updatePageLocal: (pageId: string, data: any) => void;
   saveAllPages: () => Promise<void>;
+  /** 立即提交还在等待的页面改动；全部保存成功返回 true */
+  flushPageEdits: () => Promise<boolean>;
   reorderPages: (newOrder: string[]) => Promise<void>;
   addNewPage: () => Promise<void>;
   deletePageById: (pageId: string) => Promise<void>;
@@ -147,49 +150,110 @@ interface ProjectState {
 }
 
 export const useProjectStore = create<ProjectState>((set, get) => {
-  // 防抖的API更新函数（在store内部定义，以便访问syncProject）
-const debouncedUpdatePage = debounce(
-  async (projectId: string, pageId: string, data: any) => {
-      try {
-    const promises: Promise<any>[] = [];
+  // 页面改动的自动保存：每页各自防抖，同一页的多次改动合并后一起提交。
+  // 还没保存成功的改动会在 syncProject 时盖回去，避免被服务器上的旧数据冲掉。
+  const PAGE_SAVE_DELAY = 1000;
+  interface PendingPageEdit {
+    projectId: string;
+    data: Record<string, any>;
+    timer: ReturnType<typeof setTimeout> | null;
+  }
+  const pendingEdits = new Map<string, PendingPageEdit>();
+  const savingEdits = new Map<string, { data: Record<string, any>; done: Promise<boolean> }>();
 
-    // 如果更新的是 description_content，使用专门的端点
-    if (data.description_content) {
-      promises.push(api.updatePageDescription(projectId, pageId, data.description_content));
+  // 提交一页的改动。各字段独立成败，返回没成功的部分：
+  // retry 是网络或服务器故障，值得重试；rejected 是服务器明确拒绝，重试也没用
+  const sendPageEdit = async (projectId: string, pageId: string, data: Record<string, any>) => {
+    const { description_content, outline_content, assets, ...rest } = data;
+    const requests: Array<{ part: Record<string, any>; send: () => Promise<any> }> = [];
+    if (description_content) {
+      requests.push({ part: { description_content }, send: () => api.updatePageDescription(projectId, pageId, description_content) });
+    }
+    if (outline_content) {
+      requests.push({ part: { outline_content }, send: () => api.updatePageOutline(projectId, pageId, outline_content) });
+    }
+    if (assets) {
+      requests.push({ part: { assets }, send: () => api.updatePageAssets(projectId, pageId, assets) });
+    }
+    if (Object.keys(rest).length > 0) {
+      requests.push({ part: rest, send: () => api.updatePage(projectId, pageId, rest) });
     }
 
-    // 如果更新的是 outline_content，使用专门的端点
-    if (data.outline_content) {
-      promises.push(api.updatePageOutline(projectId, pageId, data.outline_content));
-    }
+    const results = await Promise.allSettled(requests.map(({ send }) => send()));
+    const retry: Record<string, any> = {};
+    let error: any = null;
+    results.forEach((result, index) => {
+      if (result.status === 'fulfilled') return;
+      error = result.reason;
+      const status = result.reason?.response?.status;
+      const rejected = status >= 400 && status < 500 && ![401, 408, 429].includes(status);
+      if (!rejected) Object.assign(retry, requests[index].part);
+    });
+    return { retry, error };
+  };
 
-    // 如果更新的是 part 字段，使用通用端点
-    if ('part' in data) {
-      promises.push(api.updatePage(projectId, pageId, { part: data.part }));
+  /** 提交一页等待中的改动，期间有任何一次保存失败就返回 false */
+  const flushPageEdit = async (pageId: string): Promise<boolean> => {
+    let ok = true;
+    // 同一页的保存按顺序进行，避免先发的请求后到，盖掉新内容
+    while (savingEdits.has(pageId)) {
+      ok = (await savingEdits.get(pageId)!.done) && ok;
     }
+    const edit = pendingEdits.get(pageId);
+    if (!edit) return ok;
+    if (edit.timer) clearTimeout(edit.timer);
+    pendingEdits.delete(pageId);
 
-    // 如果没有特定的内容更新，使用通用端点
-    if (promises.length === 0) {
-      await api.updatePage(projectId, pageId, data);
-    } else {
-      // 并行执行所有更新请求
-      await Promise.all(promises);
-    }
-        
-        // API调用成功后，同步项目状态以更新updated_at
-        // 图片生成期间 poll 已在 2s 同步，跳过以避免并发竞态
-        const { syncProject, pageGeneratingTasks } = get();
-        if (Object.keys(pageGeneratingTasks).length === 0) {
-          await syncProject(projectId);
-        }
-      } catch (error: any) {
+    const done = (async () => {
+      const { retry, error } = await sendPageEdit(edit.projectId, pageId, edit.data);
+      if (error) {
         console.error('保存页面失败:', error);
-        // 可以在这里添加错误提示，但为了避免频繁提示，暂时只记录日志
-        // 如果需要，可以通过事件系统或toast通知用户
-    }
-  },
-  1000
-);
+        set({ pageSaveError: error?.response?.data?.error?.message || error?.message || t('store.requestFailed') });
+      }
+      const willRetry = Object.keys(retry).length > 0;
+      if (willRetry) {
+        // 留着等下次编辑或离开页面前重试；期间较新的改动优先
+        const newer = pendingEdits.get(pageId);
+        pendingEdits.set(pageId, {
+          projectId: edit.projectId,
+          data: { ...retry, ...newer?.data },
+          timer: newer?.timer ?? null,
+        });
+      }
+      savingEdits.delete(pageId);
+      // 同步以更新 updated_at。图片生成期间轮询已在同步，跳过以避免并发竞态
+      const { syncProject, pageGeneratingTasks, currentProject } = get();
+      if (!willRetry && currentProject?.id === edit.projectId && Object.keys(pageGeneratingTasks).length === 0) {
+        await syncProject(edit.projectId);
+      }
+      return !error;
+    })();
+    // 上面的函数在第一个 await 处让出，此时登记还来得及
+    savingEdits.set(pageId, { data: edit.data, done });
+    return (await done) && ok;
+  };
+
+  const queuePageEdit = (projectId: string, pageId: string, data: Record<string, any>) => {
+    const existing = pendingEdits.get(pageId);
+    if (existing?.timer) clearTimeout(existing.timer);
+    pendingEdits.set(pageId, {
+      projectId,
+      data: { ...existing?.data, ...data },
+      timer: setTimeout(() => { void flushPageEdit(pageId); }, PAGE_SAVE_DELAY),
+    });
+  };
+
+  const withUnsavedEdits = (project: Project): Project => {
+    if (pendingEdits.size === 0 && savingEdits.size === 0) return project;
+    return {
+      ...project,
+      pages: project.pages.map((page) => {
+        const saving = page.id ? savingEdits.get(page.id)?.data : undefined;
+        const pending = page.id ? pendingEdits.get(page.id)?.data : undefined;
+        return saving || pending ? { ...page, ...saving, ...pending } : page;
+      }),
+    };
+  };
 
   return {
   // 初始状态
@@ -198,6 +262,7 @@ const debouncedUpdatePage = debounce(
   activeTaskId: null,
   taskProgress: null,
   error: null,
+  pageSaveError: null,
   pageGeneratingTasks: {},
   warningMessage: null,
   isOutlineStreaming: false,
@@ -369,7 +434,7 @@ const debouncedUpdatePage = debounce(
     try {
       const response = await api.getProject(targetProjectId);
       if (response.data) {
-        const project = normalizeProject(response.data);
+        const project = withUnsavedEdits(normalizeProject(response.data));
         devLog('[syncProject] 同步项目数据:', {
           projectId: project.id,
           pagesCount: project.pages?.length || 0,
@@ -438,20 +503,21 @@ const debouncedUpdatePage = debounce(
     });
 
     // 防抖后调用API
-    debouncedUpdatePage(projectIdOf(currentProject), pageId, data);
+    queuePageEdit(projectIdOf(currentProject), pageId, data);
   },
 
-  // 立即保存所有页面的更改（用于保存按钮）
-  // 等待防抖完成，然后同步项目状态以确保updated_at更新
+  // 立即保存所有页面的更改（用于保存按钮），再同步项目以更新 updated_at
   saveAllPages: async () => {
     const { currentProject } = get();
     if (!currentProject) return;
-
-    // 等待防抖延迟时间（1秒）+ 额外时间确保API调用完成
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    
-    // 同步项目状态，这会从后端获取最新的updated_at
+    await get().flushPageEdits();
     await get().syncProject(currentProject.id);
+  },
+
+  flushPageEdits: async () => {
+    const ids = new Set([...pendingEdits.keys(), ...savingEdits.keys()]);
+    const results = await Promise.all([...ids].map(flushPageEdit));
+    return results.every(Boolean);
   },
 
   // 重新排序页面

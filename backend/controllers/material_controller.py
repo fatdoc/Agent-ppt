@@ -191,6 +191,14 @@ def _build_material_query(filter_project_id: str):
     return query.filter(Material.project_id == filter_project_id), None
 
 
+def _project_label(project: Optional[Project]) -> Optional[str]:
+    """Short label telling users which project a material belongs to."""
+    if project is None:
+        return None
+    label = (project.project_title or project.idea_prompt or '').strip()
+    return label.splitlines()[0][:40] if label else None
+
+
 def _get_materials_list(filter_project_id: str):
     """
     Common logic to get materials list.
@@ -200,11 +208,15 @@ def _get_materials_list(filter_project_id: str):
     if error:
         return None, error
     
-    materials = query.order_by(Material.created_at.desc()).all()
+    materials = query.options(db.selectinload(Material.project)).order_by(Material.created_at.desc()).all()
     from services.page_asset_service import usage_counts
     counts = usage_counts(material.id for material in materials)
     materials_list = [
-        {**material.to_dict(), 'used_pages': counts.get(material.id, 0)}
+        {
+            **material.to_dict(),
+            'used_pages': counts.get(material.id, 0),
+            'project_title': _project_label(material.project),
+        }
         for material in materials
     ]
     

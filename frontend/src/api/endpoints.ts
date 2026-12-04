@@ -1,5 +1,5 @@
 import { apiClient, getAuthHeaders } from './client';
-import type { Project, Task, ApiResponse, CreateProjectRequest, Page, CreditAccount, CreditEstimate, CreditLedgerEntry, GenerationMode, HarnessTemplate, Material } from '@/types';
+import type { Project, Task, ApiResponse, CreateProjectRequest, Page, CreditAccount, CreditEstimate, CreditLedgerEntry, GenerationMode, HarnessTemplate, Material, AssetKind, PageAsset } from '@/types';
 import type { Settings } from '../types/index';
 
 export type { Material } from '@/types';
@@ -1101,6 +1101,32 @@ export const uploadMaterial = async (
   }
 
   const response = await apiClient.post<ApiResponse<Material & { caption?: string }>>(url, formData);
+  return response.data;
+};
+
+/**
+ * 替换一页的素材（顺序即传给图片模型的顺序）
+ */
+export const updatePageAssets = async (
+  projectId: string,
+  pageId: string,
+  assets: Pick<PageAsset, 'material_id' | 'role' | 'note'>[]
+): Promise<ApiResponse<{ assets: PageAsset[] }>> => {
+  const response = await apiClient.put<ApiResponse<{ assets: PageAsset[] }>>(
+    `/api/projects/${projectId}/pages/${pageId}/assets`,
+    { assets: assets.map(({ material_id, role, note }) => ({ material_id, role, note })) }
+  );
+  return response.data;
+};
+
+/**
+ * 修改素材的名称、类型或归属（project_id 为 null 表示通用）
+ */
+export const updateMaterial = async (
+  materialId: string,
+  data: { name?: string | null; kind?: AssetKind | null; project_id?: string | null }
+): Promise<ApiResponse<Material>> => {
+  const response = await apiClient.patch<ApiResponse<Material>>(`/api/materials/${materialId}`, data);
   return response.data;
 };
 

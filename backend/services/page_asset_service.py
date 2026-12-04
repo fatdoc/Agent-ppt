@@ -38,10 +38,6 @@ class PageAssetError(ValueError):
     """Invalid page asset input; the message is safe to show to the user."""
 
 
-def material_display_name(material: Material) -> str:
-    return (material.name or material.original_filename or material.filename or '').strip()
-
-
 def set_page_assets(page: Page, items: Iterable[dict], user_id: Optional[str]) -> list[PageAsset]:
     """Replace a page's assets with `items`, keeping the given order."""
     items = list(items or [])
@@ -96,7 +92,8 @@ def set_page_assets(page: Page, items: Iterable[dict], user_id: Optional[str]) -
 def _asset_line(number: int, asset: PageAsset) -> str:
     material = asset.material
     kind = material.kind if material.kind in ASSET_KINDS else 'other'
-    name = material_display_name(material)
+    # Only a user-given name: a file name is noise the model might draw.
+    name = (material.name or '').strip()
     title = f'素材图{number}'
     if name:
         title += f'「{name}」'
