@@ -141,7 +141,7 @@ Run the database migrations on first start and after pulling new migrations:
 
 ```bash
 cd backend
-uv run alembic upgrade head
+DATABASE_URL="sqlite:///$(pwd)/instance/database.db" uv run alembic upgrade head
 ```
 
 Then start the server from the repository root:
@@ -163,6 +163,19 @@ npm run dev:frontend
 ### Ports
 
 Ports come from `BACKEND_PORT` / `FRONTEND_PORT` in `.env`. When they are not set, the project derives stable ports from the directory name (backend 5000–5499, frontend 3000–3499) so several worktrees can run side by side. Use the address printed in the startup log.
+
+## Connecting a local agent (MCP)
+
+Local agents such as Claude Code, Claude Desktop or Cursor can drive the platform through `banana-mcp`: create decks, edit each page's text and layout, assign images to pages, generate images and export PPTX.
+
+1. Create an API key under Settings → Public API keys. Scopes, each including the previous one: **Read** (view projects, export), **Edit** (also change pages and images, no credits), **Generate** (also run AI, spends credits). Keys cannot reach account settings, key management, login, redeem codes or project deletion.
+2. Add the server to your agent, replacing the path and key:
+
+```bash
+claude mcp add banana-slides --env BANANA_CLI_BASE_URL=http://localhost:5005 --env BANANA_API_KEY=lt_live_xxx -- uv run --directory /path/to/banana-slides banana-mcp
+```
+
+Other MCP clients use the same command, `uv run --directory /path/to/banana-slides banana-mcp`, with those two environment variables. After you create a key, the settings page shows the configuration with the key filled in. `banana-cli` also reads `BANANA_API_KEY`.
 
 ## Tests and checks
 

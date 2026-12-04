@@ -14,6 +14,7 @@ from .errors import ConfigError
 class CLIConfig:
     base_url: str = "http://localhost:5000"
     access_code: str = ""
+    api_key: str = ""  # 平台设置页创建的 API 密钥（lt_live_...），网页开启登录后必须提供
     poll_interval: int = 3
     request_timeout: int = 60
     continue_on_error: bool = True
@@ -24,6 +25,7 @@ class CLIConfig:
 ENV_MAP = {
     "base_url": "BANANA_CLI_BASE_URL",
     "access_code": "BANANA_CLI_ACCESS_CODE",
+    "api_key": "BANANA_API_KEY",
     "poll_interval": "BANANA_CLI_POLL_INTERVAL",
     "request_timeout": "BANANA_CLI_REQUEST_TIMEOUT",
     "continue_on_error": "BANANA_CLI_CONTINUE_ON_ERROR",
@@ -109,6 +111,8 @@ def resolve_config(
         cfg.base_url = str(file_cfg["base_url"]).rstrip("/")
     if "access_code" in file_cfg:
         cfg.access_code = str(file_cfg["access_code"] or "")
+    if "api_key" in file_cfg:
+        cfg.api_key = str(file_cfg["api_key"] or "")
     if "poll_interval" in file_cfg:
         cfg.poll_interval = int(file_cfg["poll_interval"])
     if "request_timeout" in file_cfg:

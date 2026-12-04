@@ -17,21 +17,21 @@ describe('API key management endpoints', () => {
     vi.clearAllMocks();
   });
 
-  it('creates a scoped key and omits an empty expiration', async () => {
+  it('creates an edit key by default and omits an empty expiration', async () => {
     vi.mocked(apiClient.post).mockResolvedValue({ data: { success: true, data: { key: 'secret' } } });
 
     await createApiKey('生产任务');
 
     expect(apiClient.post).toHaveBeenCalledWith('/api/api-keys', {
       name: '生产任务',
-      scopes: ['ppt:generate'],
+      scopes: ['ppt:edit'],
     });
   });
 
-  it('sends expiration days when selected', async () => {
+  it('sends the chosen scope and expiration days', async () => {
     vi.mocked(apiClient.post).mockResolvedValue({ data: { success: true } });
 
-    await createApiKey('测试环境', 90);
+    await createApiKey('测试环境', 90, 'ppt:generate');
 
     expect(apiClient.post).toHaveBeenCalledWith('/api/api-keys', {
       name: '测试环境',

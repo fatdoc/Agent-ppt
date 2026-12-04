@@ -19,7 +19,37 @@ def _bearer_token() -> str:
     return ""
 
 
-def authenticate_api_key(required_scope: str = "ppt:generate"):
+def has_api_key_token() -> bool:
+    """Whether the request carries an API key (as opposed to a login session)."""
+    return bool(ApiKey.prefix_from_token(_bearer_token()))
+
+
+def authenticate_web_api_request():
+    """Authenticate an API key against the web API, enforcing the route's scope."""
+    from utils.api_key_policy import SCOPE_LABELS, required_scope
+    error = authenticate_api_key(None)
+    if error is not None:
+        return error
+    g.auth_transport = "api_key"
+    if request.url_rule is None:
+        return None  # unknown path or method: let Flask answer 404/405
+    scope = required_scope(request.method, request.url_rule.rule)
+    if scope is None:
+        return error_response(
+            "API_KEY_NOT_ALLOWED",
+            "This endpoint cannot be used with an API key; sign in to the web app instead",
+            403,
+        )
+    if not g.current_api_key.has_scope(scope):
+        return error_response(
+            "INSUFFICIENT_SCOPE",
+            f"API key requires scope {scope} ({SCOPE_LABELS[scope]}) or higher",
+            403,
+        )
+    return None
+
+
+def authenticate_api_key(required_scope: str | None = "ppt:generate"):
     """Set ``g.current_user``/``g.current_api_key`` or return an API error."""
     token = _bearer_token()
     prefix = ApiKey.prefix_from_token(token)

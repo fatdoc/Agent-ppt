@@ -8,10 +8,11 @@ from flask import Blueprint, request
 from models import ApiKey, db
 from utils import bad_request, not_found, success_response
 from utils.auth import current_user
+from utils.api_key_policy import SCOPE_ORDER
 
 
 api_key_bp = Blueprint("api_keys", __name__, url_prefix="/api/api-keys")
-ALLOWED_SCOPES = {"ppt:generate"}
+ALLOWED_SCOPES = set(SCOPE_ORDER)
 
 
 @api_key_bp.route("", methods=["POST"])
@@ -27,7 +28,7 @@ def create_api_key():
 
     scopes = data.get("scopes") or ["ppt:generate"]
     if not isinstance(scopes, list) or not scopes or not set(scopes).issubset(ALLOWED_SCOPES):
-        return bad_request("scopes may only contain ppt:generate")
+        return bad_request(f"scopes may only contain {', '.join(SCOPE_ORDER)}")
 
     expires_at = None
     expires_in_days = data.get("expires_in_days")

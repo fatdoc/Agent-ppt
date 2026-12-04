@@ -197,6 +197,9 @@ def create_app(config_overrides=None):
             return  # allow check/verify endpoints
         if request.path in ('/api/auth/config', '/api/auth/login', '/api/auth/register'):
             return  # allow login/register endpoints
+        from flask import g
+        if getattr(g, 'auth_transport', None) == 'api_key':
+            return  # a verified API key is a stronger credential than the shared access code
         code = request.headers.get('X-Access-Code', '')
         if hmac.compare_digest(code, expected):
             return

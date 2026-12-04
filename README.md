@@ -215,7 +215,7 @@ npm run setup
 
 ```bash
 cd backend
-uv run alembic upgrade head
+DATABASE_URL="sqlite:///$(pwd)/instance/database.db" uv run alembic upgrade head
 ```
 
 然后在项目根目录启动服务：
@@ -287,6 +287,57 @@ Projects：
 - `POST /api/projects` 创建普通项目。
 - `GET /api/projects` 查询项目列表。
 - `GET /api/projects/:project_id` 查询项目详情。
+
+## 本地 Agent 接入（MCP）
+
+本地的 Agent（Claude Code、Claude Desktop、Cursor 等支持 MCP 的客户端）可以通过 `banana-mcp` 直接操作平台：创建演示、逐页修改文字和版式、给每页指定图片、生成图片并导出 PPTX。
+
+### 1. 创建 API 密钥
+
+在“设置 → 开放 API 密钥”创建。权限由低到高，后者包含前者：
+
+| 权限 | 能做什么 |
+|---|---|
+| 只读 | 查看项目、页面、资产和任务，导出 PPTX/PDF |
+| 编辑 | 还能创建项目、修改页面、上传图片、设置每页的图，不花积分 |
+| 生成 | 还能生成大纲、描述和图片，会花积分 |
+
+密钥只能调用演示相关的接口。账号设置、密钥管理、登录、兑换码和删除项目都不对密钥开放。所有操作计入密钥所属账号的积分。
+
+### 2. 接到 Agent
+
+Claude Code（在任意目录运行，把路径和密钥换成你的）：
+
+```bash
+claude mcp add banana-slides --env BANANA_CLI_BASE_URL=http://localhost:5005 --env BANANA_API_KEY=lt_live_xxx -- uv run --directory /path/to/banana-slides banana-mcp
+```
+
+其他客户端的 JSON 配置：
+
+```json
+{
+  "mcpServers": {
+    "banana-slides": {
+      "command": "uv",
+      "args": ["run", "--directory", "/path/to/banana-slides", "banana-mcp"],
+      "env": { "BANANA_CLI_BASE_URL": "http://localhost:5005", "BANANA_API_KEY": "lt_live_xxx" }
+    }
+  }
+}
+```
+
+`BANANA_CLI_BASE_URL` 填后端地址（`.env` 里的 `BACKEND_PORT`）。创建密钥后，设置页会给出填好密钥的配置。
+
+### 3. 可用的工具
+
+- `create_project`、`generate_outline`、`generate_descriptions`：建项目，写大纲和逐页描述。
+- `get_project`、`update_page`、`add_page`、`delete_page`：生成图片前逐页检查和修改。页面可以直接写第几页。
+- `list_assets`、`upload_asset`、`set_page_assets`：给某页指定图片和用途（必须出现 / 可选参考 / 风格参考），本地图片路径会自动上传。
+- `generate_images`、`edit_page_image`、`wait_for_task`：生成和修改图片，等待任务完成。
+- `export_presentation`：导出 PPTX 或 PDF 到本地路径。
+- `list_projects`、`get_credits`：查项目和剩余积分。
+
+`banana-cli` 命令行也支持密钥：设置环境变量 `BANANA_API_KEY` 即可。
 
 ## 测试和检查
 

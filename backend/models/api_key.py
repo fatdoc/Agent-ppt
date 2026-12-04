@@ -68,7 +68,11 @@ class ApiKey(db.Model):
         self.scopes_json = json.dumps(sorted(set(scopes)), ensure_ascii=False)
 
     def has_scope(self, scope: str) -> bool:
+        """Scopes are ordered (read < edit < generate); a higher one includes the lower ones."""
+        from utils.api_key_policy import SCOPE_ORDER, scope_allows
         scopes = self.get_scopes()
+        if scope in SCOPE_ORDER:
+            return scope_allows(scopes, scope)
         return "*" in scopes or scope in scopes
 
     def is_usable(self, now: datetime | None = None) -> bool:

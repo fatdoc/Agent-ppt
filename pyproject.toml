@@ -54,6 +54,7 @@ test = [
 
 [project.scripts]
 banana-cli = "cli.banana_cli.__main__:main"
+banana-mcp = "cli.banana_cli.mcp_server:main"
 
 [tool.setuptools.packages.find]
 include = ["cli*"]

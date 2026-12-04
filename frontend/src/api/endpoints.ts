@@ -122,13 +122,17 @@ export interface CreatedApiKey {
   warning: string;
 }
 
+/** API 密钥权限，后者包含前者：只读 < 编辑 < 生成（会花积分） */
+export type ApiKeyScope = 'ppt:read' | 'ppt:edit' | 'ppt:generate';
+
 export const createApiKey = async (
   name: string,
-  expiresInDays?: number
+  expiresInDays?: number,
+  scope: ApiKeyScope = 'ppt:edit'
 ): Promise<ApiResponse<CreatedApiKey>> => {
   const response = await apiClient.post<ApiResponse<CreatedApiKey>>('/api/api-keys', {
     name,
-    scopes: ['ppt:generate'],
+    scopes: [scope],
     ...(expiresInDays ? { expires_in_days: expiresInDays } : {}),
   });
   return response.data;
